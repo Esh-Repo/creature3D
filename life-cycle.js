@@ -4,6 +4,20 @@ export const CONTROL_MODES = Object.freeze({
   AUTO: 'AUTO',
   MANUAL: 'MANUAL',
   ASSISTED: 'ASSISTED',
+  DIRECTOR: 'DIRECTOR',
+});
+
+export const DIRECTOR_ACTIONS = Object.freeze({
+  SIP_NECTAR: 'SIP_NECTAR',
+  CIRCULAR_TOUR: 'CIRCULAR_TOUR',
+  MEET_COMPANIONS: 'MEET_COMPANIONS',
+});
+
+export const COMPANION_STATES = Object.freeze({
+  ENTERING: 'ENTERING',
+  GREETING_DANCE: 'GREETING_DANCE',
+  FORAGING: 'FORAGING',
+  EXITING: 'EXITING',
 });
 
 export const LIFE_STAGES = Object.freeze({
@@ -13,6 +27,9 @@ export const LIFE_STAGES = Object.freeze({
   PATROL_LOOP: 'PATROL_LOOP',
   MANUAL_FLIGHT: 'MANUAL_FLIGHT',
   FLOWER_LOCKED_FEEDING: 'FLOWER_LOCKED_FEEDING',
+  SIP_NECTAR: 'SIP_NECTAR',
+  CIRCULAR_TOUR: 'CIRCULAR_TOUR',
+  MEET_COMPANIONS: 'MEET_COMPANIONS',
 });
 
 export const STAGE_LABELS = Object.freeze({
@@ -22,6 +39,9 @@ export const STAGE_LABELS = Object.freeze({
   [LIFE_STAGES.PATROL_LOOP]: 'Garden Patrol',
   [LIFE_STAGES.MANUAL_FLIGHT]: 'Manual Flight',
   [LIFE_STAGES.FLOWER_LOCKED_FEEDING]: 'Flower-Locked Feeding',
+  [LIFE_STAGES.SIP_NECTAR]: 'Sipping Nectar',
+  [LIFE_STAGES.CIRCULAR_TOUR]: 'Circular Tour',
+  [LIFE_STAGES.MEET_COMPANIONS]: 'Meeting Friends',
 });
 
 const DEFAULT_CONFIG = Object.freeze({
@@ -29,6 +49,18 @@ const DEFAULT_CONFIG = Object.freeze({
   transitDuration: 2.6,
   hoverDuration: 3.4,
   patrolDuration: 6.0,
+  sipDuration: 5.8,
+  sipApproachFraction: 0.24,
+  sipPulseAmplitude: 0.055,
+  sipPulseFrequency: 3.2,
+  tourDuration: 8.5,
+  tourRevolutions: 1.0,
+  tourRadiusPadding: 0.42,
+  tourAltitudeWave: 0.16,
+  tourMinGrassClearance: 0.48,
+  companionEncounterDuration: 9.0,
+  companionCount: 2,
+  blendDuration: 0.58,
   hoverStandOff: 0.36,
   minFlowerClearance: 0.24,
   arcLift: 0.45,
@@ -43,16 +75,16 @@ const DEFAULT_CONFIG = Object.freeze({
   assistReleaseDeadzone: 0.14,
   assistLockDuration: 4.5,
   boundsCenter: new THREE.Vector3(0, 1.0, 0),
-  boundsRadius: 1.75,
-  boundsMinY: 0.25,
-  boundsMaxY: 2.15,
+  boundsRadius: 1.85,
+  boundsMinY: 0.36,
+  boundsMaxY: 2.2,
   boundsPullStrength: 6.0,
 });
 
 const DEFAULT_FALLBACK_ANCHORS = [
-  { id: 'fallback_0', position: new THREE.Vector3(-0.7, 0.95, 0.2), normal: new THREE.Vector3(0.3, 0.2, 0.9) },
-  { id: 'fallback_1', position: new THREE.Vector3(0.65, 1.1, -0.15), normal: new THREE.Vector3(-0.35, 0.15, 0.9) },
-  { id: 'fallback_2', position: new THREE.Vector3(0.0, 0.85, 0.65), normal: new THREE.Vector3(0.0, 0.25, 0.95) },
+  { id: 'fallback_0', source: 'primary', position: new THREE.Vector3(-0.7, 0.95, 0.2), normal: new THREE.Vector3(0.3, 0.2, 0.9) },
+  { id: 'fallback_1', source: 'primary', position: new THREE.Vector3(0.65, 1.1, -0.15), normal: new THREE.Vector3(-0.35, 0.15, 0.9) },
+  { id: 'fallback_2', source: 'primary', position: new THREE.Vector3(0.0, 0.85, 0.65), normal: new THREE.Vector3(0.0, 0.25, 0.95) },
 ];
 
 function smoothstep(t) {
@@ -60,10 +92,44 @@ function smoothstep(t) {
   return c * c * (3 - 2 * c);
 }
 
+function normalizeAnchorItem(item, idx, fallbackSource = 'primary') {
+  const position =
+    item.position instanceof THREE.Vector3
+      ? item.position.clone()
+      : new THREE.Vector3(item.position?.x ?? 0, item.position?.y ?? 1, item.position?.z ?? 0);
+
+  const normal =
+    item.normal instanceof THREE.Vector3
+      ? item.normal.clone()
+      : new THREE.Vector3(item.normal?.x ?? 0, item.normal?.y ?? 0.2, item.normal?.z ?? 1);
+
+  if (normal.lengthSq() < 1e-6) {
+    normal.set(0, 0.2, 1);
+  }
+  normal.normalize();
+
+  const source = item.source ?? item.kind ?? fallbackSource;
+  const clearanceRadius =
+    typeof item.clearanceRadius === 'number'
+      ? item.clearanceRadius
+      : source === 'cluster'
+        ? 0.28
+        : 0.24;
+
+  return {
+    id: item.id ?? `${source}_blossom_${idx}`,
+    source,
+    clearanceRadius,
+    position,
+    normal,
+    dwellSeconds: item.dwellSeconds ?? (source === 'cluster' ? 2.4 : 3.4),
+  };
+}
+
 /**
- * Decoupled choreography, assisted-perch, and manual-flight controller for the hummingbird.
+ * Decoupled choreography, director-action, assisted-perch, and manual-flight controller.
  * Expects flower anchors in normalized scene coordinates:
- *   { id?: string, position: THREE.Vector3, normal?: THREE.Vector3, dwellSeconds?: number }
+ *   { id?: string, source?: 'primary'|'cluster', clearanceRadius?: number, position: THREE.Vector3, normal?: THREE.Vector3, dwellSeconds?: number }
  */
 export class HummingbirdLifeCycle {
   constructor(config = {}) {
@@ -76,6 +142,8 @@ export class HummingbirdLifeCycle {
     };
 
     this.anchors = [];
+    this.primaryAnchors = [];
+    this.clusterAnchors = [];
     this.currentFlowerIndex = 0;
     this.controlMode = CONTROL_MODES.AUTO;
     this.stage = LIFE_STAGES.PATROL_LOOP;
@@ -83,16 +151,48 @@ export class HummingbirdLifeCycle {
     this.stageDuration = this.config.patrolDuration;
     this.paused = false;
 
+    // Camera framing hint for main.js: 'default' | 'macro' | 'orbit' | 'bird_panorama' | 'group'
+    this.preferredCameraMode = 'default';
+
+    // Bird-relative framing metadata for CIRCULAR_TOUR ("partial bird + top-down vision")
+    this.circularTourCameraHint = Object.freeze({
+      style: 'bird_shoulder_panorama',
+      localOffset: new THREE.Vector3(0.06, 0.24, -0.52), // behind & slightly above shoulder
+      birdFrameCoverage: 0.24, // keeps wings/tail visible in lower frame
+      lookAheadDistance: 1.35,
+      lookDownBias: -0.34, // tilts vision toward garden panorama ahead & below
+      fovHint: 58,
+    });
+
+    // One-slot queued director action { action, opts }
+    this.queuedAction = null;
+    this.activeDirectorAction = null;
+
     this.position = new THREE.Vector3(0, 1.25, 1.4);
     this.velocity = new THREE.Vector3();
     this.forward = new THREE.Vector3(0, 0, -1);
     this.quaternion = new THREE.Quaternion();
+
+    // Smooth entry blend state on stage/action transitions
+    this._blendFromPos = new THREE.Vector3().copy(this.position);
+    this._blendFromQuat = new THREE.Quaternion().copy(this.quaternion);
+    this._blendElapsed = this.config.blendDuration;
+    this._blendDuration = this.config.blendDuration;
 
     // Normalized manual input vector: x = strafe/right, y = vertical, z = forward/thrust
     this.manualInput = new THREE.Vector3();
     this._lockedAnchorPos = new THREE.Vector3();
     this._lockedLookTarget = new THREE.Vector3();
     this._assistCooldown = 0;
+
+    // Tour parameters
+    this._tourStartAngle = 0;
+    this._tourRadius = 1.15;
+    this._tourBaseY = 1.15;
+
+    // Companion hummingbird state slots
+    this.companions = [];
+    this._initCompanions(this.config.companionCount);
 
     this._segmentCurve = null;
     this._hoverAnchorPos = new THREE.Vector3();
@@ -107,7 +207,31 @@ export class HummingbirdLifeCycle {
 
     this.onStageChange = null;
     this.onModeChange = null;
+    this.onCompanionsChange = null;
     this.setAnchors([]);
+  }
+
+  _initCompanions(count) {
+    this.companions = Array.from({ length: count }, (_, idx) => ({
+      id: `companion_${idx}`,
+      state: COMPANION_STATES.EXITING,
+      active: false,
+      position: new THREE.Vector3(0, 1.3, -2.5),
+      velocity: new THREE.Vector3(),
+      forward: new THREE.Vector3(0, 0, 1),
+      quaternion: new THREE.Quaternion(),
+      entryOrigin: new THREE.Vector3(idx === 0 ? -1.9 : 1.9, 1.45, -1.4),
+      orbitPhase: idx * Math.PI,
+      orbitRadius: 0.44 + idx * 0.12,
+      flowerIndex: (idx + 1) % Math.max(this.anchors.length, 1),
+      stateElapsed: 0,
+      wingPhaseOffset: idx * 1.35,
+      scaleFactor: idx === 0 ? 0.92 : 0.86,
+    }));
+  }
+
+  getActiveCompanionCount() {
+    return this.companions.filter((c) => c.active).length;
   }
 
   setPaused(paused) {
@@ -119,29 +243,135 @@ export class HummingbirdLifeCycle {
     return this.paused;
   }
 
+  /**
+   * Returns bird-relative camera offset and look target for CIRCULAR_TOUR:
+   * behind-and-above shoulder framing showing wings/tail in the lower frame plus
+   * the garden panorama ahead and below.
+   */
+  getCircularTourCameraHint(outPosition = new THREE.Vector3(), outLookTarget = new THREE.Vector3()) {
+    const hint = this.circularTourCameraHint;
+    const right = this._tmpVecA.crossVectors(this.forward, THREE.Object3D.DEFAULT_UP);
+    if (right.lengthSq() < 1e-5) {
+      right.set(1, 0, 0);
+    } else {
+      right.normalize();
+    }
+    const up = this._tmpVecB.crossVectors(right, this.forward).normalize();
+
+    outPosition
+      .copy(this.position)
+      .addScaledVector(this.forward, hint.localOffset.z)
+      .addScaledVector(right, hint.localOffset.x)
+      .addScaledVector(up, hint.localOffset.y);
+
+    const grassFloor = Math.max(this.config.boundsMinY - 0.08, this.config.tourMinGrassClearance * 0.55);
+    if (outPosition.y < grassFloor) {
+      outPosition.y = grassFloor;
+    }
+
+    outLookTarget
+      .copy(this.position)
+      .addScaledVector(this.forward, hint.lookAheadDistance)
+      .lerp(this.config.boundsCenter, 0.25);
+    outLookTarget.y += hint.lookDownBias;
+
+    return {
+      mode: 'bird_panorama',
+      style: hint.style,
+      fovHint: hint.fovHint,
+      birdFrameCoverage: hint.birdFrameCoverage,
+      position: outPosition,
+      lookTarget: outLookTarget,
+    };
+  }
+
+  /**
+   * Triggers a signature director action immediately with smooth entry blending,
+   * or queues a one-slot follow-up if { queue: true } is supplied.
+   */
+  triggerAction(action, opts = {}) {
+    if (!Object.values(DIRECTOR_ACTIONS).includes(action)) return false;
+
+    if (opts.queue) {
+      this.queuedAction = { action, opts: { ...opts, queue: false } };
+      return true;
+    }
+
+    this.queuedAction = null;
+    if (typeof opts.flowerIndex === 'number' && this.anchors.length > 0) {
+      this.currentFlowerIndex =
+        ((opts.flowerIndex % this.anchors.length) + this.anchors.length) % this.anchors.length;
+    } else if (action === DIRECTOR_ACTIONS.SIP_NECTAR && opts.preferCluster && this.clusterAnchors.length > 0) {
+      const clusterStart = this.primaryAnchors.length;
+      const offset = Math.floor(Math.random() * this.clusterAnchors.length);
+      this.currentFlowerIndex = (clusterStart + offset) % this.anchors.length;
+    }
+
+    const prevMode = this.controlMode;
+    this.controlMode = CONTROL_MODES.DIRECTOR;
+    this.activeDirectorAction = action;
+    this.manualInput.set(0, 0, 0);
+
+    if (action === DIRECTOR_ACTIONS.SIP_NECTAR) {
+      this._beginSipNectar(opts.duration ?? this.config.sipDuration);
+    } else if (action === DIRECTOR_ACTIONS.CIRCULAR_TOUR) {
+      this._beginCircularTour(opts.duration ?? this.config.tourDuration);
+    } else if (action === DIRECTOR_ACTIONS.MEET_COMPANIONS) {
+      this._beginMeetCompanions(opts.duration ?? this.config.companionEncounterDuration);
+    }
+
+    if (prevMode !== this.controlMode && typeof this.onModeChange === 'function') {
+      this.onModeChange(this.controlMode, this.currentFlowerIndex);
+    }
+    return true;
+  }
+
+  clearQueuedAction() {
+    this.queuedAction = null;
+  }
+
+  /**
+   * Dismisses companions cleanly (sending them through EXITING rather than popping).
+   */
+  dismissCompanions() {
+    for (const comp of this.companions) {
+      if (comp.active && comp.state !== COMPANION_STATES.EXITING) {
+        comp.state = COMPANION_STATES.EXITING;
+        comp.stateElapsed = 0;
+      }
+    }
+  }
+
   setControlMode(mode) {
     const nextMode = Object.values(CONTROL_MODES).includes(mode) ? mode : CONTROL_MODES.AUTO;
     const modeChanged = this.controlMode !== nextMode;
     this.controlMode = nextMode;
+
+    if (nextMode !== CONTROL_MODES.DIRECTOR) {
+      this.activeDirectorAction = null;
+      this.queuedAction = null;
+      this.preferredCameraMode = 'default';
+      this.dismissCompanions();
+    }
 
     if (nextMode === CONTROL_MODES.AUTO) {
       this.manualInput.set(0, 0, 0);
       this._assistCooldown = 0;
       if (this.anchors.length > 0) {
         this._buildApproachCurve(this.anchors[this.currentFlowerIndex]);
-        this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration);
+        this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration, 'default');
       } else {
-        this._enterStage(LIFE_STAGES.PATROL_LOOP, this.config.patrolDuration);
+        this._enterStage(LIFE_STAGES.PATROL_LOOP, this.config.patrolDuration, 'default');
       }
     } else if (nextMode === CONTROL_MODES.MANUAL) {
       this._assistCooldown = 0;
-      this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY);
+      this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY, 'default');
     } else if (nextMode === CONTROL_MODES.ASSISTED) {
       this._syncNearestFlowerIndex();
       if (this._isNearAnchor(this.currentFlowerIndex, this.config.assistLatchRadius)) {
         this._latchToFlower(this.currentFlowerIndex);
       } else {
-        this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY);
+        this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY, 'default');
       }
     }
 
@@ -174,9 +404,16 @@ export class HummingbirdLifeCycle {
       this.anchors.length;
     this.currentFlowerIndex = nextIdx;
 
-    if (this.controlMode === CONTROL_MODES.AUTO) {
+    if (this.controlMode === CONTROL_MODES.DIRECTOR && this.activeDirectorAction === DIRECTOR_ACTIONS.SIP_NECTAR) {
+      this._beginSipNectar(this.config.sipDuration);
+      return;
+    }
+
+    if (this.controlMode === CONTROL_MODES.AUTO || this.controlMode === CONTROL_MODES.DIRECTOR) {
+      this.activeDirectorAction = null;
+      this.controlMode = CONTROL_MODES.AUTO;
       this._buildTransitCurve(this.anchors[nextIdx]);
-      this._enterStage(LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS, this.config.transitDuration);
+      this._enterStage(LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS, this.config.transitDuration, 'default');
     } else {
       this._latchToFlower(nextIdx);
     }
@@ -187,7 +424,7 @@ export class HummingbirdLifeCycle {
     if (this.controlMode === CONTROL_MODES.AUTO) {
       this.cycleFlower(1);
     } else {
-      this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY);
+      this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY, 'default');
     }
   }
 
@@ -196,6 +433,25 @@ export class HummingbirdLifeCycle {
   }
 
   getFocusTarget(out = new THREE.Vector3()) {
+    if (this.stage === LIFE_STAGES.SIP_NECTAR && this.anchors.length > 0) {
+      const anchor = this.anchors[this.currentFlowerIndex];
+      return out.copy(anchor.position).lerp(this.position, 0.35);
+    }
+    if (this.stage === LIFE_STAGES.CIRCULAR_TOUR) {
+      const hint = this.getCircularTourCameraHint(this._tmpVecA, out);
+      return hint.lookTarget;
+    }
+    if (this.stage === LIFE_STAGES.MEET_COMPANIONS) {
+      out.copy(this.position);
+      let count = 1;
+      for (const comp of this.companions) {
+        if (comp.active) {
+          out.add(comp.position);
+          count += 1;
+        }
+      }
+      return out.divideScalar(count);
+    }
     if (
       (this.stage === LIFE_STAGES.HOVER_FEEDING || this.stage === LIFE_STAGES.FLOWER_LOCKED_FEEDING) &&
       this.anchors.length > 0
@@ -207,33 +463,59 @@ export class HummingbirdLifeCycle {
   }
 
   /**
-   * Replaces flower anchors derived from bounding-box / blossom-offset normalization.
-   * Safe to call if garden-flowers.glb yields zero anchors.
+   * Accepts:
+   *  - setAnchors(primaryArray, clusterArray)
+   *  - setAnchors({ primary, clusters })
+   *  - setAnchors(combinedArrayWithSourceTags)
    */
-  setAnchors(rawAnchors = []) {
-    const source = rawAnchors.length > 0 ? rawAnchors : DEFAULT_FALLBACK_ANCHORS;
+  setAnchors(rawAnchors = [], extraClusterAnchors = []) {
+    let primaryInput = [];
+    let clusterInput = [];
 
+    if (rawAnchors && !Array.isArray(rawAnchors) && typeof rawAnchors === 'object') {
+      primaryInput = Array.isArray(rawAnchors.primary)
+        ? rawAnchors.primary
+        : Array.isArray(rawAnchors.anchors)
+          ? rawAnchors.anchors
+          : [];
+      clusterInput = Array.isArray(rawAnchors.clusters)
+        ? rawAnchors.clusters
+        : Array.isArray(rawAnchors.clusterAnchors)
+          ? rawAnchors.clusterAnchors
+          : [];
+    } else if (Array.isArray(rawAnchors)) {
+      primaryInput = rawAnchors;
+      clusterInput = Array.isArray(extraClusterAnchors) ? extraClusterAnchors : [];
+    }
+
+    const combinedRaw = [...primaryInput, ...clusterInput];
+    const source = combinedRaw.length > 0 ? combinedRaw : DEFAULT_FALLBACK_ANCHORS;
+
+    this.primaryAnchors = [];
+    this.clusterAnchors = [];
     this.anchors = source.map((item, idx) => {
-      const position = item.position instanceof THREE.Vector3
-        ? item.position.clone()
-        : new THREE.Vector3(item.position?.x ?? 0, item.position?.y ?? 1, item.position?.z ?? 0);
-
-      const normal = item.normal instanceof THREE.Vector3
-        ? item.normal.clone()
-        : new THREE.Vector3(item.normal?.x ?? 0, item.normal?.y ?? 0.2, item.normal?.z ?? 1);
-
-      if (normal.lengthSq() < 1e-6) {
-        normal.set(0, 0.2, 1);
+      const defaultSource = idx < primaryInput.length ? 'primary' : 'cluster';
+      const normalized = normalizeAnchorItem(item, idx, defaultSource);
+      if (normalized.source === 'cluster') {
+        this.clusterAnchors.push(normalized);
+      } else {
+        this.primaryAnchors.push(normalized);
       }
-      normal.normalize();
-
-      return {
-        id: item.id ?? `blossom_${idx}`,
-        position,
-        normal,
-        dwellSeconds: item.dwellSeconds ?? this.config.hoverDuration,
-      };
+      return normalized;
     });
+
+    // Expand soft garden bounds if instanced flower clusters sit farther out
+    let maxExtent = this.config.boundsRadius;
+    for (const anchor of this.anchors) {
+      const dist = Math.hypot(
+        anchor.position.x - this.config.boundsCenter.x,
+        anchor.position.z - this.config.boundsCenter.z
+      );
+      if (dist + 0.55 > maxExtent) {
+        maxExtent = dist + 0.55;
+      }
+    }
+    this.config.boundsRadius = THREE.MathUtils.clamp(maxExtent, 1.85, 3.2);
 
     this.currentFlowerIndex = 0;
     this.reset();
@@ -243,10 +525,14 @@ export class HummingbirdLifeCycle {
     this.stageElapsed = 0;
     this.velocity.set(0, 0, 0);
     this.manualInput.set(0, 0, 0);
+    this.queuedAction = null;
+    this.activeDirectorAction = null;
+    this.preferredCameraMode = 'default';
     this._assistCooldown = 0;
+    this.dismissCompanions();
 
     if (this.anchors.length === 0) {
-      this._enterStage(LIFE_STAGES.PATROL_LOOP, this.config.patrolDuration);
+      this._enterStage(LIFE_STAGES.PATROL_LOOP, this.config.patrolDuration, 'default');
       return;
     }
 
@@ -256,15 +542,18 @@ export class HummingbirdLifeCycle {
     );
     this.position.copy(startPos);
     this._lastSamplePos.copy(startPos);
+    this._blendFromPos.copy(this.position);
+    this._blendFromQuat.copy(this.quaternion);
+    this._blendElapsed = this._blendDuration;
     this._applySoftBoundsAndClearance(0.016, false);
 
     if (this.controlMode === CONTROL_MODES.MANUAL) {
-      this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY);
+      this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY, 'default');
       return;
     }
 
     this._buildApproachCurve(first);
-    this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration);
+    this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration, 'default');
   }
 
   update(dt) {
@@ -273,6 +562,9 @@ export class HummingbirdLifeCycle {
     if (clampedDt === 0) return this;
 
     this.stageElapsed += clampedDt;
+    if (this._blendElapsed < this._blendDuration) {
+      this._blendElapsed = Math.min(this._blendDuration, this._blendElapsed + clampedDt);
+    }
     if (this._assistCooldown > 0) {
       this._assistCooldown = Math.max(0, this._assistCooldown - clampedDt);
     }
@@ -281,12 +573,338 @@ export class HummingbirdLifeCycle {
       this._updateManualFlight(clampedDt, false);
     } else if (this.controlMode === CONTROL_MODES.ASSISTED) {
       this._updateAssistedMode(clampedDt);
+    } else if (this.controlMode === CONTROL_MODES.DIRECTOR) {
+      this._updateDirectorMode(clampedDt);
     } else {
       this._updateAutoMode(clampedDt);
     }
 
     this._applySoftBoundsAndClearance(clampedDt, true);
+    this._updateCompanions(clampedDt);
     return this;
+  }
+
+  _beginSipNectar(duration) {
+    const anchor = this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0];
+    this._computeSipApproachPoint(anchor, this._hoverAnchorPos);
+    this._hoverLookTarget.copy(anchor.position);
+    this._buildSipCurve(anchor);
+    this._enterStage(LIFE_STAGES.SIP_NECTAR, duration, 'macro');
+  }
+
+  _beginCircularTour(duration) {
+    const center = this.config.boundsCenter;
+    const dx = this.position.x - center.x;
+    const dz = this.position.z - center.z;
+    this._tourStartAngle = Math.atan2(dz, dx);
+
+    let maxAnchorRadius = 0.65;
+    for (const anchor of this.anchors) {
+      const r = Math.hypot(anchor.position.x - center.x, anchor.position.z - center.z);
+      if (r > maxAnchorRadius) maxAnchorRadius = r;
+    }
+
+    this._tourRadius = THREE.MathUtils.clamp(
+      maxAnchorRadius + this.config.tourRadiusPadding,
+      0.85,
+      Math.max(1.05, this.config.boundsRadius - 0.12)
+    );
+    const minSafeY = Math.max(this.config.boundsMinY + 0.18, this.config.tourMinGrassClearance);
+    this._tourBaseY = THREE.MathUtils.clamp(
+      center.y + 0.34,
+      minSafeY,
+      this.config.boundsMaxY - 0.12
+    );
+    this._enterStage(LIFE_STAGES.CIRCULAR_TOUR, duration, 'bird_panorama');
+  }
+
+  _beginMeetCompanions(duration) {
+    const anchor = this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0];
+    this._computeHoverPoint(anchor, this._hoverAnchorPos);
+    this._hoverLookTarget.copy(anchor.position);
+
+    this.companions.forEach((comp, idx) => {
+      const side = idx % 2 === 0 ? -1 : 1;
+      comp.active = true;
+      comp.state = COMPANION_STATES.ENTERING;
+      comp.stateElapsed = 0;
+      comp.orbitPhase = idx * Math.PI + 0.4;
+      comp.flowerIndex = (this.currentFlowerIndex + idx + 1) % Math.max(this.anchors.length, 1);
+      comp.entryOrigin.set(
+        this.config.boundsCenter.x + side * (this.config.boundsRadius + 0.75),
+        THREE.MathUtils.clamp(this.position.y + 0.25 + idx * 0.14, this.config.boundsMinY, this.config.boundsMaxY),
+        this.config.boundsCenter.z - 0.9
+      );
+      comp.position.copy(comp.entryOrigin);
+      comp.velocity.set(0, 0, 0);
+    });
+
+    this._enterStage(LIFE_STAGES.MEET_COMPANIONS, duration, 'group');
+    if (typeof this.onCompanionsChange === 'function') {
+      this.onCompanionsChange(this.getActiveCompanionCount());
+    }
+  }
+
+  /**
+   * Smoothly chains into queued actions or the next blossom approach/transit
+   * without stopping or stalling in idle/pause.
+   */
+  _completeDirectorAction() {
+    const finishedAction = this.activeDirectorAction;
+    this.activeDirectorAction = null;
+
+    if (this.queuedAction) {
+      const next = this.queuedAction;
+      this.queuedAction = null;
+      this.triggerAction(next.action, next.opts);
+      return;
+    }
+
+    this.dismissCompanions();
+    this.controlMode = CONTROL_MODES.AUTO;
+    this.preferredCameraMode = 'default';
+
+    if (this.anchors.length > 0) {
+      this.currentFlowerIndex = (this.currentFlowerIndex + 1) % this.anchors.length;
+      if (finishedAction === DIRECTOR_ACTIONS.CIRCULAR_TOUR) {
+        this._buildTransitCurve(this.anchors[this.currentFlowerIndex]);
+        this._enterStage(LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS, this.config.transitDuration, 'default');
+      } else {
+        this._buildApproachCurve(this.anchors[this.currentFlowerIndex]);
+        this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration, 'default');
+      }
+    } else {
+      this._enterStage(LIFE_STAGES.PATROL_LOOP, this.config.patrolDuration, 'default');
+    }
+
+    if (typeof this.onModeChange === 'function') {
+      this.onModeChange(this.controlMode, this.currentFlowerIndex);
+    }
+  }
+
+  _updateDirectorMode(dt) {
+    if (this.stage === LIFE_STAGES.SIP_NECTAR) {
+      this._updateSipNectarStage(dt);
+    } else if (this.stage === LIFE_STAGES.CIRCULAR_TOUR) {
+      this._updateCircularTourStage(dt);
+    } else if (this.stage === LIFE_STAGES.MEET_COMPANIONS) {
+      this._updateMeetCompanionsStage(dt);
+    } else {
+      this._completeDirectorAction();
+    }
+  }
+
+  _updateSipNectarStage(dt) {
+    const anchor = this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0];
+    const progress = THREE.MathUtils.clamp(this.stageElapsed / this.stageDuration, 0, 1);
+    const approachFrac = this.config.sipApproachFraction;
+
+    this._lastSamplePos.copy(this.position);
+
+    if (progress < approachFrac && this._segmentCurve) {
+      const t = smoothstep(progress / approachFrac);
+      this._segmentCurve.getPoint(t, this.position);
+      const tangent = this._segmentCurve.getTangent(t);
+      if (tangent.lengthSq() > 1e-6) {
+        this._orientToward(tangent.normalize(), dt, this._computeTurnBank(tangent));
+      }
+    } else {
+      const sipPhase = (this.stageElapsed - this.stageDuration * approachFrac) * this.config.sipPulseFrequency;
+      const sipWave = (Math.sin(sipPhase) * 0.5 + 0.5) * this.config.sipPulseAmplitude;
+      const bob = Math.sin(this.stageElapsed * 6.5) * (this.config.hoverBobAmplitude * 0.55);
+      const sway = Math.cos(this.stageElapsed * 3.1) * (this.config.hoverSwayAmplitude * 0.4);
+
+      const dir = this._tmpVecA.copy(anchor.normal);
+      dir.y = Math.max(dir.y, 0.14);
+      dir.normalize();
+
+      const minSafeDist = Math.max(this.config.minFlowerClearance, anchor.clearanceRadius) + 0.04;
+      const standOff = Math.max(minSafeDist, this.config.hoverStandOff * 0.82 - sipWave);
+
+      const targetPos = this._tmpVecB.copy(anchor.position).addScaledVector(dir, standOff);
+      targetPos.y += bob;
+      targetPos.x += sway;
+
+      this.position.lerp(targetPos, 1 - Math.exp(-dt * 9));
+
+      const aimDir = this._tmpVecC.subVectors(anchor.position, this.position);
+      if (aimDir.lengthSq() > 1e-6) {
+        this._orientToward(aimDir.normalize(), dt, 0);
+      }
+    }
+
+    this._applyEntryBlend();
+    this.velocity.subVectors(this.position, this._lastSamplePos).divideScalar(dt);
+
+    if (this.stageElapsed >= this.stageDuration) {
+      this._completeDirectorAction();
+    }
+  }
+
+  _updateCircularTourStage(dt) {
+    const progress = THREE.MathUtils.clamp(this.stageElapsed / this.stageDuration, 0, 1);
+    const eased = smoothstep(Math.min(1, progress * 1.08));
+    const totalAngle = Math.PI * 2 * this.config.tourRevolutions;
+    const angle = this._tourStartAngle + eased * totalAngle;
+
+    const minSafeY = Math.max(this.config.boundsMinY + 0.18, this.config.tourMinGrassClearance);
+    const center = this.config.boundsCenter;
+    const targetPos = this._tmpVecA.set(
+      center.x + Math.cos(angle) * this._tourRadius,
+      THREE.MathUtils.clamp(
+        this._tourBaseY + Math.sin(angle * 2) * this.config.tourAltitudeWave,
+        minSafeY,
+        this.config.boundsMaxY
+      ),
+      center.z + Math.sin(angle) * this._tourRadius
+    );
+
+    this._lastSamplePos.copy(this.position);
+    this.position.lerp(targetPos, 1 - Math.exp(-dt * 7.5));
+    this.velocity.subVectors(this.position, this._lastSamplePos).divideScalar(dt);
+
+    const tangent = this._tmpVecB
+      .set(-Math.sin(angle), Math.cos(angle * 2) * 0.18, Math.cos(angle))
+      .normalize();
+    this._orientToward(tangent, dt, -this.config.maxBankAngle * 0.78);
+    this._applyEntryBlend();
+
+    if (this.stageElapsed >= this.stageDuration) {
+      this._completeDirectorAction();
+    }
+  }
+
+  _updateMeetCompanionsStage(dt) {
+    const anchor = this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0];
+    this._computeHoverPoint(anchor, this._hoverAnchorPos);
+
+    const bob = Math.sin(this.stageElapsed * 6.8) * this.config.hoverBobAmplitude;
+    const sway = Math.cos(this.stageElapsed * 2.6) * 0.14;
+    const targetPos = this._tmpVecA.set(
+      this._hoverAnchorPos.x + sway,
+      this._hoverAnchorPos.y + bob,
+      this._hoverAnchorPos.z + 0.12
+    );
+
+    this._lastSamplePos.copy(this.position);
+    this.position.lerp(targetPos, 1 - Math.exp(-dt * 5.5));
+    this.velocity.subVectors(this.position, this._lastSamplePos).divideScalar(dt);
+
+    const lookTarget = this._tmpVecB.copy(this.config.boundsCenter);
+    lookTarget.y = this.position.y;
+    const aimDir = this._tmpVecC.subVectors(lookTarget, this.position);
+    if (aimDir.lengthSq() > 1e-6) {
+      this._orientToward(aimDir.normalize(), dt, 0);
+    }
+    this._applyEntryBlend();
+
+    if (this.stageElapsed >= this.stageDuration * 0.82) {
+      this.dismissCompanions();
+    }
+    if (this.stageElapsed >= this.stageDuration) {
+      this._completeDirectorAction();
+    }
+  }
+
+  _updateCompanions(dt) {
+    let activeChanged = false;
+    const prevActive = this.getActiveCompanionCount();
+
+    for (let i = 0; i < this.companions.length; i++) {
+      const comp = this.companions[i];
+      if (!comp.active) continue;
+
+      comp.stateElapsed += dt;
+      const targetPos = this._tmpVecA.set(0, 0, 0);
+
+      if (comp.state === COMPANION_STATES.ENTERING) {
+        const t = THREE.MathUtils.clamp(comp.stateElapsed / 1.45, 0, 1);
+        const angle = comp.orbitPhase + t * 1.2;
+        const greetSlot = this._tmpVecB.set(
+          this.position.x + Math.cos(angle) * comp.orbitRadius,
+          this.position.y + Math.sin(angle * 2) * 0.12,
+          this.position.z + Math.sin(angle) * comp.orbitRadius
+        );
+        targetPos.copy(comp.entryOrigin).lerp(greetSlot, smoothstep(t));
+        if (t >= 1) {
+          comp.state = COMPANION_STATES.GREETING_DANCE;
+          comp.stateElapsed = 0;
+        }
+      } else if (comp.state === COMPANION_STATES.GREETING_DANCE) {
+        const angle = comp.orbitPhase + comp.stateElapsed * 2.1;
+        targetPos.set(
+          this.position.x + Math.cos(angle) * comp.orbitRadius,
+          this.position.y + 0.08 + Math.sin(comp.stateElapsed * 5.2) * 0.07,
+          this.position.z + Math.sin(angle) * comp.orbitRadius
+        );
+        if (comp.stateElapsed >= 3.2) {
+          comp.state = COMPANION_STATES.FORAGING;
+          comp.stateElapsed = 0;
+        }
+      } else if (comp.state === COMPANION_STATES.FORAGING) {
+        const flower = this.anchors[comp.flowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0];
+        this._computeHoverPoint(flower, targetPos);
+        targetPos.x += Math.sin(comp.stateElapsed * 2.8 + comp.orbitPhase) * 0.08;
+        targetPos.y += Math.cos(comp.stateElapsed * 6.0 + comp.orbitPhase) * 0.04;
+        if (comp.stateElapsed >= 3.2) {
+          comp.state = COMPANION_STATES.EXITING;
+          comp.stateElapsed = 0;
+        }
+      } else if (comp.state === COMPANION_STATES.EXITING) {
+        const exitTarget = this._tmpVecB.copy(comp.entryOrigin);
+        exitTarget.y += 0.35;
+        targetPos.copy(comp.position).lerp(exitTarget, 1 - Math.exp(-dt * 2.6));
+        if (comp.position.distanceTo(exitTarget) < 0.25 || comp.stateElapsed > 2.4) {
+          comp.active = false;
+          activeChanged = true;
+          continue;
+        }
+      }
+
+      const sepFromLead = this._tmpVecB.subVectors(targetPos, this.position);
+      if (sepFromLead.length() < 0.34) {
+        sepFromLead.normalize().multiplyScalar(0.34);
+        targetPos.copy(this.position).add(sepFromLead);
+      }
+
+      for (let j = 0; j < this.companions.length; j++) {
+        if (i === j || !this.companions[j].active) continue;
+        const delta = this._tmpVecC.subVectors(targetPos, this.companions[j].position);
+        if (delta.length() < 0.3) {
+          delta.normalize().multiplyScalar(0.3);
+          targetPos.copy(this.companions[j].position).add(delta);
+        }
+      }
+
+      const offset = this._tmpVecB.subVectors(targetPos, this.config.boundsCenter);
+      const maxR = this.config.boundsRadius + 0.55;
+      if (offset.length() > maxR) {
+        offset.setLength(maxR);
+        targetPos.copy(this.config.boundsCenter).add(offset);
+      }
+      targetPos.y = THREE.MathUtils.clamp(targetPos.y, this.config.boundsMinY, this.config.boundsMaxY + 0.25);
+
+      const prevPos = this._tmpVecC.copy(comp.position);
+      comp.position.lerp(targetPos, 1 - Math.exp(-dt * 5.2));
+      comp.velocity.subVectors(comp.position, prevPos).divideScalar(dt);
+
+      const aim = this._tmpVecB.subVectors(targetPos, comp.position);
+      if (aim.lengthSq() > 1e-5) {
+        aim.normalize();
+        comp.forward.lerp(aim, 1 - Math.exp(-dt * 7)).normalize();
+        const targetQuat = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 0, 1),
+          comp.forward
+        );
+        comp.quaternion.slerp(targetQuat, 1 - Math.exp(-dt * 7));
+      }
+    }
+
+    if (activeChanged || this.getActiveCompanionCount() !== prevActive) {
+      if (typeof this.onCompanionsChange === 'function') {
+        this.onCompanionsChange(this.getActiveCompanionCount());
+      }
+    }
   }
 
   _updateAutoMode(dt) {
@@ -296,7 +914,7 @@ export class HummingbirdLifeCycle {
           const anchor = this.anchors[this.currentFlowerIndex];
           this._computeHoverPoint(anchor, this._hoverAnchorPos);
           this._hoverLookTarget.copy(anchor.position);
-          this._enterStage(LIFE_STAGES.HOVER_FEEDING, anchor.dwellSeconds);
+          this._enterStage(LIFE_STAGES.HOVER_FEEDING, anchor.dwellSeconds, 'default');
         });
         break;
 
@@ -305,20 +923,20 @@ export class HummingbirdLifeCycle {
         this._updateHoverStage(dt, this._hoverAnchorPos, this._hoverLookTarget, () => {
           if (this.anchors.length <= 1) {
             this._buildApproachCurve(this.anchors[this.currentFlowerIndex]);
-            this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration);
+            this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration, 'default');
             return;
           }
 
           this.currentFlowerIndex = (this.currentFlowerIndex + 1) % this.anchors.length;
           this._buildTransitCurve(this.anchors[this.currentFlowerIndex]);
-          this._enterStage(LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS, this.config.transitDuration);
+          this._enterStage(LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS, this.config.transitDuration, 'default');
         });
         break;
 
       case LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS:
         this._updateCurveStage(dt, () => {
           this._buildApproachCurve(this.anchors[this.currentFlowerIndex]);
-          this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration);
+          this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration, 'default');
         });
         break;
 
@@ -326,8 +944,9 @@ export class HummingbirdLifeCycle {
       default:
         this._updatePatrolStage(dt);
         if (this.anchors.length > 0 && this.stageElapsed >= this.stageDuration) {
-          this._buildApproachCurve(this.anchors[this.currentFlowerIndex]);
-          this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration);
+          this.currentFlowerIndex = (this.currentFlowerIndex + 1) % this.anchors.length;
+          this._buildTransitCurve(this.anchors[this.currentFlowerIndex]);
+          this._enterStage(LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS, this.config.transitDuration, 'default');
         }
         break;
     }
@@ -339,7 +958,7 @@ export class HummingbirdLifeCycle {
     if (this.stage === LIFE_STAGES.FLOWER_LOCKED_FEEDING) {
       if (hasInput && this.manualInput.length() > this.config.assistReleaseDeadzone + 0.25) {
         this._assistCooldown = 0.65;
-        this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY);
+        this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY, 'default');
         this._updateManualFlight(dt, true);
         return;
       }
@@ -349,11 +968,10 @@ export class HummingbirdLifeCycle {
       this._lockedLookTarget.copy(anchor.position);
 
       this._updateHoverStage(dt, this._lockedAnchorPos, this._lockedLookTarget, () => {
-        // Never stall: advance dwell cycle or gently hand off to next blossom
         if (this.anchors.length > 1) {
           this.currentFlowerIndex = (this.currentFlowerIndex + 1) % this.anchors.length;
         }
-        this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY);
+        this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY, 'default');
       });
       return;
     }
@@ -422,9 +1040,8 @@ export class HummingbirdLifeCycle {
       this._orientToward(desiredDir, dt, bank);
     }
 
-    // Keep stageElapsed advancing smoothly with no stall condition
     if (this.stage !== LIFE_STAGES.MANUAL_FLIGHT) {
-      this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY);
+      this._enterStage(LIFE_STAGES.MANUAL_FLIGHT, Number.POSITIVE_INFINITY, 'default');
     }
   }
 
@@ -439,7 +1056,7 @@ export class HummingbirdLifeCycle {
     this.velocity.multiplyScalar(0.2);
 
     const lockDuration = Math.max(anchor.dwellSeconds || this.config.hoverDuration, this.config.assistLockDuration);
-    this._enterStage(LIFE_STAGES.FLOWER_LOCKED_FEEDING, lockDuration);
+    this._enterStage(LIFE_STAGES.FLOWER_LOCKED_FEEDING, lockDuration, 'default');
   }
 
   _syncNearestFlowerIndex() {
@@ -463,27 +1080,52 @@ export class HummingbirdLifeCycle {
     return this.position.distanceTo(anchor.position) <= radius;
   }
 
-  _enterStage(nextStage, duration) {
+  _enterStage(nextStage, duration, cameraMode = 'default') {
     const changed = this.stage !== nextStage;
     this.stage = nextStage;
     this.stageElapsed = 0;
     this.stageDuration = Number.isFinite(duration) ? Math.max(duration, 0.25) : Number.POSITIVE_INFINITY;
+    this.preferredCameraMode = cameraMode;
+
+    this._blendFromPos.copy(this.position);
+    this._blendFromQuat.copy(this.quaternion);
+    this._blendElapsed = 0;
+    this._blendDuration = this.config.blendDuration;
 
     if (changed && typeof this.onStageChange === 'function') {
       this.onStageChange(this.stage, this.getStageLabel(), this.currentFlowerIndex);
     }
   }
 
-  /**
-   * Beak-aware hover point pulled back along the blossom's outward normal
-   * so the hummingbird hovers in front of the petals rather than inside them.
-   */
+  _applyEntryBlend() {
+    if (this._blendElapsed >= this._blendDuration) return;
+    const alpha = smoothstep(this._blendElapsed / this._blendDuration);
+    this.position.lerpVectors(this._blendFromPos, this.position, alpha);
+    this.quaternion.slerpQuaternions(this._blendFromQuat, this.quaternion, alpha);
+  }
+
   _computeHoverPoint(anchor, out) {
     const dir = this._tmpVecB.copy(anchor.normal);
     dir.y = Math.max(dir.y, 0.16);
     dir.normalize();
-    const standOff = Math.max(this.config.hoverStandOff, this.config.minFlowerClearance + 0.1);
+    const standOff = Math.max(this.config.hoverStandOff, anchor.clearanceRadius + 0.12);
     return out.copy(anchor.position).addScaledVector(dir, standOff);
+  }
+
+  _computeSipApproachPoint(anchor, out) {
+    const dir = this._tmpVecB.copy(anchor.normal);
+    dir.y = Math.max(dir.y, 0.14);
+    dir.normalize();
+    const standOff = Math.max(anchor.clearanceRadius + 0.04, this.config.hoverStandOff * 0.82);
+    return out.copy(anchor.position).addScaledVector(dir, standOff);
+  }
+
+  _buildSipCurve(anchor) {
+    const start = this.position.clone();
+    const end = this._computeSipApproachPoint(anchor, new THREE.Vector3());
+    const mid = start.clone().lerp(end, 0.52);
+    mid.y = Math.max(mid.y + this.config.arcLift * 0.45, this.config.boundsMinY + 0.12);
+    this._segmentCurve = new THREE.CatmullRomCurve3([start, mid, end]);
   }
 
   _buildApproachCurve(anchor) {
@@ -491,7 +1133,7 @@ export class HummingbirdLifeCycle {
     const end = this._computeHoverPoint(anchor, new THREE.Vector3());
 
     const mid = start.clone().lerp(end, 0.55);
-    mid.y += this.config.arcLift * 0.75;
+    mid.y = Math.max(mid.y + this.config.arcLift * 0.75, this.config.boundsMinY + 0.16);
     mid.x += (this.currentFlowerIndex % 2 === 0 ? 1 : -1) * 0.2;
 
     const preHover = end.clone().addScaledVector(anchor.normal, 0.16);
@@ -508,10 +1150,10 @@ export class HummingbirdLifeCycle {
     const side = new THREE.Vector3(-delta.z, 0, delta.x).normalize().multiplyScalar(0.35);
 
     const p1 = start.clone().lerp(end, 0.33).add(side);
-    p1.y += this.config.arcLift;
+    p1.y = Math.max(p1.y + this.config.arcLift, this.config.boundsMinY + 0.2);
 
     const p2 = start.clone().lerp(end, 0.68).subScaledVector(side, 0.5);
-    p2.y += this.config.arcLift * 0.85;
+    p2.y = Math.max(p2.y + this.config.arcLift * 0.85, this.config.boundsMinY + 0.2);
 
     this._segmentCurve = new THREE.CatmullRomCurve3([start, p1, p2, end]);
   }
@@ -529,6 +1171,7 @@ export class HummingbirdLifeCycle {
     if (tangent.lengthSq() > 1e-6) {
       this._orientToward(tangent.normalize(), dt, this._computeTurnBank(tangent));
     }
+    this._applyEntryBlend();
 
     if (rawT >= 1) {
       onComplete();
@@ -543,7 +1186,7 @@ export class HummingbirdLifeCycle {
 
     this._lastSamplePos.copy(this.position);
     const targetX = anchorPos.x + swayX;
-    const targetY = anchorPos.y + bob;
+    const targetY = Math.max(anchorPos.y + bob, this.config.boundsMinY);
     const targetZ = anchorPos.z + swayZ;
 
     this.position.lerp(this._tmpVecC.set(targetX, targetY, targetZ), 1 - Math.exp(-dt * 8));
@@ -553,6 +1196,7 @@ export class HummingbirdLifeCycle {
     if (aimDir.lengthSq() > 1e-6) {
       this._orientToward(aimDir.normalize(), dt, 0);
     }
+    this._applyEntryBlend();
 
     if (Number.isFinite(this.stageDuration) && this.stageElapsed >= this.stageDuration) {
       onComplete();
@@ -561,11 +1205,11 @@ export class HummingbirdLifeCycle {
 
   _updatePatrolStage(dt) {
     const angle = (this.stageElapsed / this.stageDuration) * Math.PI * 2;
-    const radius = 1.05;
+    const radius = Math.min(1.25, this.config.boundsRadius * 0.65);
     const targetX = this.config.boundsCenter.x + Math.cos(angle) * radius;
     const targetZ = this.config.boundsCenter.z + Math.sin(angle) * radius;
     const targetY = THREE.MathUtils.clamp(
-      this.config.boundsCenter.y + 0.2 + Math.sin(angle * 2) * 0.16,
+      this.config.boundsCenter.y + 0.24 + Math.sin(angle * 2) * 0.16,
       this.config.boundsMinY,
       this.config.boundsMaxY
     );
@@ -576,41 +1220,48 @@ export class HummingbirdLifeCycle {
 
     const tangent = this._tmpVecB.set(-Math.sin(angle), Math.cos(angle * 2) * 0.14, Math.cos(angle)).normalize();
     this._orientToward(tangent, dt, -0.25);
+    this._applyEntryBlend();
   }
 
-  /**
-   * Soft spherical/vertical garden volume + per-blossom clearance push-out
-   * so manual or assisted flight stays near the blossoms without clipping petals.
-   */
   _applySoftBoundsAndClearance(dt, allowVelocityDeflect) {
     const isFeeding =
-      this.stage === LIFE_STAGES.HOVER_FEEDING || this.stage === LIFE_STAGES.FLOWER_LOCKED_FEEDING;
+      this.stage === LIFE_STAGES.HOVER_FEEDING ||
+      this.stage === LIFE_STAGES.FLOWER_LOCKED_FEEDING ||
+      this.stage === LIFE_STAGES.SIP_NECTAR;
 
-    // 1. Soft garden bounds
+    const effectiveRadius =
+      this.stage === LIFE_STAGES.CIRCULAR_TOUR
+        ? Math.max(this.config.boundsRadius, this._tourRadius + 0.25)
+        : this.config.boundsRadius;
+
     const offset = this._tmpVecA.subVectors(this.position, this.config.boundsCenter);
     const dist = offset.length();
-    if (dist > this.config.boundsRadius && dist > 1e-5) {
+    if (dist > effectiveRadius && dist > 1e-5) {
       const pull = Math.min(1, this.config.boundsPullStrength * dt);
       const targetPos = this._tmpVecB
         .copy(this.config.boundsCenter)
-        .addScaledVector(offset, this.config.boundsRadius / dist);
+        .addScaledVector(offset, effectiveRadius / dist);
       this.position.lerp(targetPos, pull);
       if (allowVelocityDeflect) {
         this.velocity.addScaledVector(offset, (-pull * 1.5) / dist);
       }
     }
 
-    if (this.position.y < this.config.boundsMinY) {
-      this.position.y = THREE.MathUtils.lerp(this.position.y, this.config.boundsMinY, Math.min(1, dt * 8));
+    const floorY =
+      this.stage === LIFE_STAGES.CIRCULAR_TOUR
+        ? Math.max(this.config.boundsMinY, this.config.tourMinGrassClearance)
+        : this.config.boundsMinY;
+
+    if (this.position.y < floorY) {
+      this.position.y = THREE.MathUtils.lerp(this.position.y, floorY, Math.min(1, dt * 8));
     } else if (this.position.y > this.config.boundsMaxY) {
       this.position.y = THREE.MathUtils.lerp(this.position.y, this.config.boundsMaxY, Math.min(1, dt * 8));
     }
 
-    // 2. Flower head stand-off (skip strict push-out on the active feeding blossom while still clamping behind petals)
-    const minClearance = this.config.minFlowerClearance;
     for (let i = 0; i < this.anchors.length; i++) {
       if (isFeeding && i === this.currentFlowerIndex) continue;
       const anchor = this.anchors[i];
+      const minClearance = Math.max(this.config.minFlowerClearance, anchor.clearanceRadius);
       const delta = this._tmpVecB.subVectors(this.position, anchor.position);
       const d = delta.length();
       if (d < minClearance) {

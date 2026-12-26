@@ -24,35 +24,15 @@
           <span id="life-stage-badge" class="stage-badge" aria-live="polite">Initializing</span>
         </div>
 
-        <div class="hud__group" role="group" aria-label="Flight control mode">
-          <span class="hud__label">Mode</span>
+        <div class="hud__group">
           <button
+            id="btn-auto-cycle"
             class="hud-btn is-active"
             type="button"
-            data-control-mode="AUTO"
             aria-pressed="true"
           >
-            Auto
+            Auto Cycle
           </button>
-          <button
-            class="hud-btn"
-            type="button"
-            data-control-mode="ASSISTED"
-            aria-pressed="false"
-          >
-            Assisted
-          </button>
-          <button
-            class="hud-btn"
-            type="button"
-            data-control-mode="MANUAL"
-            aria-pressed="false"
-          >
-            Manual
-          </button>
-        </div>
-
-        <div class="hud__group">
           <button
             id="btn-play-pause"
             class="hud-btn"
@@ -93,73 +73,41 @@
           </button>
         </div>
 
-        <div class="hud__group hud__group--controller" role="group" aria-label="Flight controller">
-          <div class="controller-actions">
-            <button id="btn-latch-flower" class="hud-btn" type="button">Latch Bloom</button>
-            <button id="btn-next-flower" class="hud-btn" type="button">Next Bloom</button>
-            <button id="btn-release-lock" class="hud-btn" type="button">Release</button>
-          </div>
-
-          <div class="controller-pad" aria-label="Directional flight buttons">
+        <div class="hud__group hud__group--director" role="group" aria-label="Hummingbird director actions">
+          <span class="hud__label">Director</span>
+          <div class="director-actions">
             <button
-              class="hud-btn pad-btn"
+              class="hud-btn"
               type="button"
-              data-control-axis="z"
-              data-control-sign="1"
-              aria-label="Thrust forward"
+              data-director-action="SIP_NECTAR"
+              aria-pressed="false"
             >
-              W
+              Sip Nectar
             </button>
             <button
-              class="hud-btn pad-btn"
+              class="hud-btn"
               type="button"
-              data-control-axis="x"
-              data-control-sign="-1"
-              aria-label="Strafe left"
+              data-director-action="CIRCULAR_TOUR"
+              aria-pressed="false"
             >
-              A
+              Circular Tour
             </button>
             <button
-              class="hud-btn pad-btn"
+              class="hud-btn"
               type="button"
-              data-control-axis="z"
-              data-control-sign="-1"
-              aria-label="Thrust back"
+              data-director-action="MEET_COMPANIONS"
+              aria-pressed="false"
             >
-              S
+              Meet Friends
             </button>
             <button
-              class="hud-btn pad-btn"
+              id="btn-next-flower"
+              class="hud-btn"
               type="button"
-              data-control-axis="x"
-              data-control-sign="1"
-              aria-label="Strafe right"
             >
-              D
-            </button>
-            <button
-              class="hud-btn pad-btn"
-              type="button"
-              data-control-axis="y"
-              data-control-sign="1"
-              aria-label="Ascend"
-            >
-              Up
-            </button>
-            <button
-              class="hud-btn pad-btn"
-              type="button"
-              data-control-axis="y"
-              data-control-sign="-1"
-              aria-label="Descend"
-            >
-              Down
+              Next Bloom
             </button>
           </div>
-
-          <p class="controller-hint">
-            WASD/Arrows: fly · E/Space &amp; Q/Shift: altitude · F: latch · N: next · R: release · M: mode
-          </p>
         </div>
       </div>
     </div>
