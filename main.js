@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -60,7 +61,7 @@ const loadingMessage = document.getElementById('loading-message');
 const errorOverlay = document.getElementById('error-overlay');
 const errorMessage = document.getElementById('error-message');
 
-// Renderer setup (fixed bright morning palette)
+// Renderer setup
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
@@ -71,18 +72,17 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
-// Scene, sky backdrop, light fog & RoomEnvironment IBL
+// Scene
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(DAYLIGHT_PRESET.skyColor);
-const fog = new THREE.FogExp2(DAYLIGHT_PRESET.fogColor, DAYLIGHT_PRESET.fogDensity);
-scene.fog = fog;
+scene.fog = new THREE.FogExp2(DAYLIGHT_PRESET.fogColor, DAYLIGHT_PRESET.fogDensity);
 
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 const envTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTexture;
 scene.environmentIntensity = DAYLIGHT_PRESET.envIntensity;
 
-// Camera & OrbitControls
+// Camera
 const camera = new THREE.PerspectiveCamera(
   45,
   (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
@@ -98,7 +98,7 @@ controls.target.copy(CAMERA_PRESETS.overview.target);
 controls.minDistance = 0.35;
 controls.maxDistance = 12.0;
 
-// Bright morning lighting rig
+// Lighting
 const hemiLight = new THREE.HemisphereLight(
   DAYLIGHT_PRESET.hemiSky,
   DAYLIGHT_PRESET.hemiGround,
@@ -124,20 +124,24 @@ const rimLight = new THREE.DirectionalLight(DAYLIGHT_PRESET.rimColor, DAYLIGHT_P
 rimLight.position.set(-3.4, 2.8, -3.0);
 scene.add(rimLight);
 
-// Grounded mossy meadow disc under flowersRoot
+// Meadow
 const meadowMaterial = new THREE.MeshStandardMaterial({
   color: DAYLIGHT_PRESET.meadowColor,
   roughness: 0.92,
   metalness: 0.02,
 });
-const meadowDisc = new THREE.Mesh(new THREE.CircleGeometry(5.5, 64), meadowMaterial);
+
+const meadowDisc = new THREE.Mesh(
+  new THREE.CircleGeometry(5.5, 64),
+  meadowMaterial
+);
 meadowDisc.rotation.x = -Math.PI / 2;
 meadowDisc.position.y = 0;
 meadowDisc.receiveShadow = true;
 meadowDisc.name = 'GardenMeadowDisc';
 scene.add(meadowDisc);
 
-// Subtle soft rim ring for garden bed grounding
+// Garden bed ring
 const bedRing = new THREE.Mesh(
   new THREE.RingGeometry(1.22, 1.32, 48),
   new THREE.MeshStandardMaterial({
@@ -179,7 +183,7 @@ const companionsRoot = new THREE.Group();
 companionsRoot.name = 'CompanionsRoot';
 scene.add(companionsRoot);
 
-// Choreography & director controller
+// Lifecycle
 const lifeCycle = new HummingbirdLifeCycle({
   hoverStandOff: 0.4,
   minFlowerClearance: 0.28,
@@ -188,6 +192,7 @@ const lifeCycle = new HummingbirdLifeCycle({
 
 // State
 const loader = new GLTFLoader();
+
 let activeCameraPreset = 'overview';
 let cameraTransitionActive = false;
 let userTookCameraControl = false;
@@ -207,13 +212,22 @@ let companionVisuals = [];
 let grassWindMaterial = null;
 let isDisposed = false;
 
+// Safe animation delta
+function safeDelta(dt) {
+  if (!Number.isFinite(dt) || dt < 0) return 0;
+  return Math.min(dt, 0.1);
+}
+
+// HUD
 function formatHudStatus(label) {
   const bloomInfo =
     lifeCycle.anchors.length > 0
       ? ` · Bloom ${lifeCycle.currentFlowerIndex + 1}/${lifeCycle.anchors.length}`
       : '';
+
   const activeCompanions = lifeCycle.getActiveCompanionCount();
   const friendInfo = activeCompanions > 0 ? ` · ${activeCompanions} Friends` : '';
+
   return `${label}${bloomInfo}${friendInfo}`;
 }
 
@@ -223,11 +237,14 @@ function syncHudState() {
   }
 
   const activeFriends = lifeCycle.getActiveCompanionCount();
+
   for (const btn of actionButtons) {
     const action = btn.dataset.directorAction;
     const isRunning = lifeCycle.activeDirectorAction === action;
+
     btn.classList.toggle('is-running', isRunning);
     btn.classList.toggle('is-active', isRunning);
+
     if (action === DIRECTOR_ACTIONS.MEET_COMPANIONS) {
       btn.setAttribute('aria-pressed', String(activeFriends > 0 || isRunning));
     } else {
@@ -247,40 +264,22 @@ function syncHudState() {
   }
 }
 
-lifeCycle.onStageChange = () => {
-  syncHudState();
-};
-
-lifeCycle.onModeChange = () => {
-  syncHudState();
-};
-
-lifeCycle.onCompanionsChange = () => {
-  syncHudState();
-};
+lifeCycle.onStageChange = syncHudState;
+lifeCycle.onModeChange = syncHudState;
+lifeCycle.onCompanionsChange = syncHudState;
 
 function setLoadingMessage(text) {
-  if (loadingMessage) {
-    loadingMessage.textContent = text;
-  }
+  if (loadingMessage) loadingMessage.textContent = text;
 }
 
 function hideLoadingOverlay() {
-  if (loadingOverlay) {
-    loadingOverlay.hidden = true;
-  }
+  if (loadingOverlay) loadingOverlay.hidden = true;
 }
 
 function showErrorOverlay(message) {
-  if (loadingOverlay) {
-    loadingOverlay.hidden = true;
-  }
-  if (errorMessage) {
-    errorMessage.textContent = message;
-  }
-  if (errorOverlay) {
-    errorOverlay.hidden = false;
-  }
+  if (loadingOverlay) loadingOverlay.hidden = true;
+  if (errorMessage) errorMessage.textContent = message;
+  if (errorOverlay) errorOverlay.hidden = false;
 }
 
 function enableShadows(object, { cast = true, receive = true } = {}) {
@@ -293,8 +292,9 @@ function enableShadows(object, { cast = true, receive = true } = {}) {
 }
 
 /**
- * Collapses nested transforms (such as Sketchfab_Scene -> RootNode -> Fairytale_Garden)
- * into a clean normalized root while preserving materials and soft shadow settings.
+ * Normalize static models.
+ * This version intentionally flattens meshes and is used for
+ * static assets such as the garden and flowers.
  */
 function normalizeModel(
   modelScene,
@@ -304,14 +304,17 @@ function normalizeModel(
   wrapper.add(modelScene);
 
   wrapper.updateMatrixWorld(true);
+
   const box = new THREE.Box3().setFromObject(wrapper);
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
 
   if (!box.isEmpty()) {
     box.getSize(size);
+
     const maxDim = Math.max(size.x, size.y, size.z, 1e-5);
     const scale = targetMaxSize / maxDim;
+
     modelScene.scale.multiplyScalar(scale);
 
     wrapper.updateMatrixWorld(true);
@@ -324,8 +327,10 @@ function normalizeModel(
   }
 
   wrapper.updateMatrixWorld(true);
+
   const collapsed = new THREE.Group();
   const meshes = [];
+
   wrapper.traverse((node) => {
     if (node.isMesh && node.geometry) {
       meshes.push(node);
@@ -336,14 +341,65 @@ function normalizeModel(
     const bakedGeo = mesh.geometry.clone();
     bakedGeo.applyMatrix4(mesh.matrixWorld);
     bakedGeo.computeVertexNormals();
+
     const bakedMesh = new THREE.Mesh(bakedGeo, mesh.material);
     bakedMesh.name = mesh.name || 'CollapsedMesh';
     bakedMesh.castShadow = castShadow;
     bakedMesh.receiveShadow = receiveShadow;
+
     collapsed.add(bakedMesh);
   }
 
   return collapsed.children.length > 0 ? collapsed : wrapper;
+}
+
+/**
+ * Normalize animated models without flattening their hierarchy.
+ *
+ * Animation tracks in a GLTF may target parent groups as well as
+ * individual meshes. Keeping the original hierarchy allows the
+ * AnimationMixer to resolve those tracks correctly.
+ */
+function normalizeAnimatedModel(
+  modelScene,
+  { targetMaxSize = 1.6, groundToZero = true, castShadow = true, receiveShadow = true } = {}
+) {
+  const wrapper = new THREE.Group();
+  wrapper.name = 'AnimatedModelNormalizedWrapper';
+  wrapper.add(modelScene);
+
+  wrapper.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(wrapper);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+
+  if (!box.isEmpty()) {
+    box.getSize(size);
+
+    const maxDim = Math.max(size.x, size.y, size.z, 1e-5);
+    const scale = targetMaxSize / maxDim;
+
+    modelScene.scale.multiplyScalar(scale);
+
+    wrapper.updateMatrixWorld(true);
+    box.setFromObject(wrapper);
+    box.getCenter(center);
+
+    modelScene.position.x -= center.x;
+    modelScene.position.z -= center.z;
+    modelScene.position.y -= groundToZero ? box.min.y : center.y;
+  }
+
+  // Preserve every original node and parent-child relationship.
+  enableShadows(wrapper, {
+    cast: castShadow,
+    receive: receiveShadow,
+  });
+
+  wrapper.updateMatrixWorld(true);
+
+  return wrapper;
 }
 
 function prepareHummingbirdPivot(normalizedBird) {
@@ -351,10 +407,13 @@ function prepareHummingbirdPivot(normalizedBird) {
   pivot.name = 'HummingbirdBeakPivot';
 
   normalizedBird.updateMatrixWorld(true);
+
   const box = new THREE.Box3().setFromObject(normalizedBird);
+
   if (!box.isEmpty()) {
     const center = new THREE.Vector3();
     const size = new THREE.Vector3();
+
     box.getCenter(center);
     box.getSize(size);
 
@@ -369,21 +428,25 @@ function prepareHummingbirdPivot(normalizedBird) {
 
 function extractFlowerAnchors(root) {
   root.updateMatrixWorld(true);
+
   const rootBox = new THREE.Box3().setFromObject(root);
-  if (rootBox.isEmpty()) {
-    return [];
-  }
+
+  if (rootBox.isEmpty()) return [];
 
   const rootCenter = rootBox.getCenter(new THREE.Vector3());
   const rootSize = rootBox.getSize(new THREE.Vector3());
 
   const candidateMeshes = [];
+
   root.traverse((node) => {
     if (!node.isMesh || !node.geometry) return;
+
     const box = new THREE.Box3().setFromObject(node);
     if (box.isEmpty()) return;
+
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
+
     box.getSize(size);
     box.getCenter(center);
 
@@ -397,12 +460,14 @@ function extractFlowerAnchors(root) {
 
   for (const item of candidateMeshes) {
     let matched = null;
+
     for (const c of clusters) {
       if (c.center.distanceTo(item.center) <= clusterRadius) {
         matched = c;
         break;
       }
     }
+
     if (matched) {
       matched.box.union(item.box);
       matched.count += 1;
@@ -423,6 +488,7 @@ function extractFlowerAnchors(root) {
       const size = cluster.box.getSize(new THREE.Vector3());
       const rimY = cluster.box.max.y - Math.min(size.y * 0.14, 0.08);
       const radialX = cluster.center.x - rootCenter.x;
+
       const normal = new THREE.Vector3(radialX * 0.55, 0.34, 0.92).normalize();
 
       const position = new THREE.Vector3(
@@ -451,7 +517,11 @@ function extractFlowerAnchors(root) {
       id: 'bloom_white_left',
       source: 'primary',
       clearanceRadius: 0.25,
-      position: new THREE.Vector3(rootCenter.x - spanX, rimY + 0.03, rootCenter.z + frontZ * 0.7),
+      position: new THREE.Vector3(
+        rootCenter.x - spanX,
+        rimY + 0.03,
+        rootCenter.z + frontZ * 0.7
+      ),
       normal: new THREE.Vector3(-0.38, 0.32, 0.87).normalize(),
       dwellSeconds: 3.4,
     },
@@ -459,7 +529,11 @@ function extractFlowerAnchors(root) {
       id: 'bloom_purple_center',
       source: 'primary',
       clearanceRadius: 0.25,
-      position: new THREE.Vector3(rootCenter.x, rimY + 0.11, rootCenter.z + frontZ * 1.15),
+      position: new THREE.Vector3(
+        rootCenter.x,
+        rimY + 0.11,
+        rootCenter.z + frontZ * 1.15
+      ),
       normal: new THREE.Vector3(0.0, 0.38, 0.92).normalize(),
       dwellSeconds: 3.8,
     },
@@ -467,7 +541,11 @@ function extractFlowerAnchors(root) {
       id: 'bloom_pink_right',
       source: 'primary',
       clearanceRadius: 0.25,
-      position: new THREE.Vector3(rootCenter.x + spanX, rimY + 0.05, rootCenter.z + frontZ * 0.75),
+      position: new THREE.Vector3(
+        rootCenter.x + spanX,
+        rimY + 0.05,
+        rootCenter.z + frontZ * 0.75
+      ),
       normal: new THREE.Vector3(0.38, 0.32, 0.87).normalize(),
       dwellSeconds: 3.4,
     },
@@ -475,19 +553,20 @@ function extractFlowerAnchors(root) {
 }
 
 /**
- * Reuses the normalized ranunculus geometry/materials as GPU-friendly InstancedMesh
- * instances in a natural arc/ring around the center bed, returning extra anchors.
+ * Instanced ranunculus ring.
  */
 function buildInstancedRanunculusRing(normalizedFlowersRoot, primaryAnchors) {
   flowerClustersRoot.clear();
-  const clusterAnchors = [];
 
+  const clusterAnchors = [];
   const sourceMeshes = [];
+
   normalizedFlowersRoot.traverse((node) => {
     if (node.isMesh && node.geometry && node.material) {
       sourceMeshes.push(node);
     }
   });
+
   if (sourceMeshes.length === 0) return clusterAnchors;
 
   const rootBox = new THREE.Box3().setFromObject(normalizedFlowersRoot);
@@ -496,26 +575,38 @@ function buildInstancedRanunculusRing(normalizedFlowersRoot, primaryAnchors) {
   const ringCount = 10;
   const radiusX = 1.48;
   const radiusZ = 1.28;
+
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  const tintPalette = [0xfff6f9, 0xffe4ec, 0xf2e3ff, 0xfff3d6, 0xffece0];
+
+  const tintPalette = [
+    0xfff6f9,
+    0xffe4ec,
+    0xf2e3ff,
+    0xfff3d6,
+    0xffece0,
+  ];
 
   const instancedMeshes = sourceMeshes.map((src) => {
     const inst = new THREE.InstancedMesh(src.geometry, src.material, ringCount);
+
     inst.castShadow = true;
     inst.receiveShadow = true;
     inst.name = `RanunculusInstance_${src.name || 'Part'}`;
+
     flowerClustersRoot.add(inst);
     return inst;
   });
 
   for (let i = 0; i < ringCount; i++) {
     const t = i / ringCount;
-    // Leave a slight opening toward the front-center overview camera
     const angle = t * Math.PI * 2 + 0.32;
+
     const jitterR = 0.88 + ((i * 37) % 19) * 0.014;
+
     const x = Math.cos(angle) * radiusX * jitterR;
     const z = Math.sin(angle) * radiusZ * jitterR;
+
     const scale = 0.56 + ((i * 13) % 7) * 0.045;
     const yaw = -angle + Math.PI * 0.5 + (((i % 3) - 1) * 0.22);
 
@@ -526,19 +617,29 @@ function buildInstancedRanunculusRing(normalizedFlowersRoot, primaryAnchors) {
 
     for (const inst of instancedMeshes) {
       inst.setMatrixAt(i, dummy.matrix);
-      const hex = tintPalette[i % tintPalette.length];
-      color.setHex(hex);
+
+      color.setHex(tintPalette[i % tintPalette.length]);
       inst.setColorAt(i, color);
     }
 
     if (i % 2 === 0) {
       const radialDir = new THREE.Vector3(x, 0, z).normalize();
-      const normal = new THREE.Vector3(radialDir.x * 0.65, 0.48, radialDir.z * 0.65).normalize();
+
+      const normal = new THREE.Vector3(
+        radialDir.x * 0.65,
+        0.48,
+        radialDir.z * 0.65
+      ).normalize();
+
       clusterAnchors.push({
         id: `cluster_bloom_${clusterAnchors.length}`,
         source: 'cluster',
         clearanceRadius: 0.29,
-        position: new THREE.Vector3(x, rootHeight * scale * 0.78 + 0.08, z),
+        position: new THREE.Vector3(
+          x,
+          rootHeight * scale * 0.78 + 0.08,
+          z
+        ),
         normal,
         dwellSeconds: 2.5,
       });
@@ -550,12 +651,11 @@ function buildInstancedRanunculusRing(normalizedFlowersRoot, primaryAnchors) {
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   }
 
-  // Keep primary anchors first so Bloom 1..N stays intuitive, with clusters available for director/next
   return primaryAnchors.length > 0 ? clusterAnchors : [];
 }
 
 /**
- * Adds instanced grass blades/tufts around the center bed and outer ring with gentle wind sway.
+ * Instanced grass with wind.
  */
 function buildInstancedGrass(anchors) {
   grassRoot.clear();
@@ -573,6 +673,7 @@ function buildInstancedGrass(anchors) {
   grassMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
     grassWindMaterial = shader;
+
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -594,56 +695,103 @@ function buildInstancedGrass(anchors) {
   };
 
   const count = 260;
+
   const grassMesh = new THREE.InstancedMesh(bladeGeo, grassMat, count);
   grassMesh.receiveShadow = true;
   grassMesh.name = 'GardenGrassTufts';
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  const palette = [0x6ca358, 0x7fb866, 0x5c914b, 0x90c472];
+
+  const palette = [
+    0x6ca358,
+    0x7fb866,
+    0x5c914b,
+    0x90c472,
+  ];
 
   let idx = 0;
-  // Cluster tufts near flower anchors
+
   for (const anchor of anchors) {
     for (let k = 0; k < 14 && idx < count; k++) {
       const a = (k / 14) * Math.PI * 2 + idx * 0.37;
       const r = 0.14 + ((k * 7) % 10) * 0.025;
+
       dummy.position.set(
         anchor.position.x + Math.cos(a) * r,
         0.002,
         anchor.position.z + Math.sin(a) * r
       );
-      dummy.rotation.set((Math.sin(idx) * 0.12), a, (Math.cos(idx) * 0.14));
+
+      dummy.rotation.set(
+        Math.sin(idx) * 0.12,
+        a,
+        Math.cos(idx) * 0.14
+      );
+
       const s = 0.65 + ((idx * 17) % 9) * 0.08;
-      dummy.scale.set(s, s * (0.8 + (k % 3) * 0.25), s);
+
+      dummy.scale.set(
+        s,
+        s * (0.8 + (k % 3) * 0.25),
+        s
+      );
+
       dummy.updateMatrix();
+
       grassMesh.setMatrixAt(idx, dummy.matrix);
+
       color.setHex(palette[idx % palette.length]);
       grassMesh.setColorAt(idx, color);
+
       idx++;
     }
   }
 
-  // Fill outer garden ring
   while (idx < count) {
-    const angle = idx * 2.39996323; // golden angle
-    const radius = 0.65 + Math.sqrt((idx - 40) / count) * 1.95;
-    dummy.position.set(Math.cos(angle) * radius, 0.002, Math.sin(angle) * radius);
-    dummy.rotation.set(0, angle, (idx % 5 - 2) * 0.05);
+    const angle = idx * 2.39996323;
+    const radius = 0.65 + Math.sqrt(Math.max(0, idx - 40) / count) * 1.95;
+
+    dummy.position.set(
+      Math.cos(angle) * radius,
+      0.002,
+      Math.sin(angle) * radius
+    );
+
+    dummy.rotation.set(
+      0,
+      angle,
+      (idx % 5 - 2) * 0.05
+    );
+
     const s = 0.6 + ((idx * 11) % 10) * 0.085;
-    dummy.scale.set(s, s * (0.75 + (idx % 4) * 0.18), s);
+
+    dummy.scale.set(
+      s,
+      s * (0.75 + (idx % 4) * 0.18),
+      s
+    );
+
     dummy.updateMatrix();
+
     grassMesh.setMatrixAt(idx, dummy.matrix);
+
     color.setHex(palette[idx % palette.length]);
     grassMesh.setColorAt(idx, color);
+
     idx++;
   }
 
   grassMesh.instanceMatrix.needsUpdate = true;
-  if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
+
+  if (grassMesh.instanceColor) {
+    grassMesh.instanceColor.needsUpdate = true;
+  }
+
   grassRoot.add(grassMesh);
 }
 
+// Fallback hummingbird
 function createFallbackHummingbird(tintHex = 0x1e8f6b) {
   const group = new THREE.Group();
 
@@ -652,6 +800,7 @@ function createFallbackHummingbird(tintHex = 0x1e8f6b) {
     metalness: 0.35,
     roughness: 0.32,
   });
+
   const wingMat = new THREE.MeshStandardMaterial({
     color: 0x99d8c9,
     metalness: 0.1,
@@ -661,49 +810,82 @@ function createFallbackHummingbird(tintHex = 0x1e8f6b) {
     side: THREE.DoubleSide,
   });
 
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.1, 6, 12), bodyMat);
+  const body = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.038, 0.1, 6, 12),
+    bodyMat
+  );
+
   body.rotation.x = Math.PI / 2;
   group.add(body);
 
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.095, 8), bodyMat);
+  const beak = new THREE.Mesh(
+    new THREE.ConeGeometry(0.01, 0.095, 8),
+    bodyMat
+  );
+
   beak.rotation.x = Math.PI / 2;
   beak.position.set(0, 0.005, 0.098);
   group.add(beak);
 
-  const leftWing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.007, 0.048), wingMat);
+  const leftWing = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.007, 0.048),
+    wingMat
+  );
+
   leftWing.position.set(-0.075, 0.018, 0.01);
   group.add(leftWing);
 
-  const rightWing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.007, 0.048), wingMat);
+  const rightWing = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.007, 0.048),
+    wingMat
+  );
+
   rightWing.position.set(0.075, 0.018, 0.01);
   group.add(rightWing);
 
   enableShadows(group);
+
   return { group, leftWing, rightWing };
 }
 
 function applySubtleTint(root, hueShift, saturationBoost = 1.08) {
   root.traverse((node) => {
     if (!node.isMesh || !node.material) return;
-    const mats = Array.isArray(node.material) ? node.material : [node.material];
+
+    const mats = Array.isArray(node.material)
+      ? node.material
+      : [node.material];
+
     const cloned = mats.map((m) => {
       const copy = m.clone();
+
       if (copy.color) {
-        copy.color.offsetHSL(hueShift, (saturationBoost - 1) * 0.25, 0);
+        copy.color.offsetHSL(
+          hueShift,
+          (saturationBoost - 1) * 0.25,
+          0
+        );
       }
+
       return copy;
     });
-    node.material = Array.isArray(node.material) ? cloned : cloned[0];
+
+    node.material = Array.isArray(node.material)
+      ? cloned
+      : cloned[0];
   });
 }
 
+// Companion visuals
 function buildCompanionVisuals() {
   disposeCompanionVisuals();
 
   const hues = [0.09, -0.14];
+
   companionVisuals = lifeCycle.companions.map((comp, idx) => {
     const root = new THREE.Group();
     root.visible = false;
+
     companionsRoot.add(root);
 
     let mixer = null;
@@ -712,24 +894,38 @@ function buildCompanionVisuals() {
 
     if (birdTemplateSource) {
       const cloned = SkeletonUtils.clone(birdTemplateSource);
+
       cloned.scale.multiplyScalar(comp.scaleFactor);
+
       applySubtleTint(cloned, hues[idx % hues.length]);
       enableShadows(cloned);
+
       root.add(cloned);
 
       if (birdClips.length > 0) {
         mixer = new THREE.AnimationMixer(cloned);
+
         actions = birdClips.map((clip) => {
           const action = mixer.clipAction(clip);
+
+          action.enabled = true;
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          action.clampWhenFinished = false;
           action.play();
+
           action.time = comp.wingPhaseOffset;
+
           return action;
         });
       }
     } else {
-      const fallback = createFallbackHummingbird(idx === 0 ? 0x3ba39c : 0xc46d5e);
+      const fallback = createFallbackHummingbird(
+        idx === 0 ? 0x3ba39c : 0xc46d5e
+      );
+
       fallback.group.scale.setScalar(comp.scaleFactor);
       root.add(fallback.group);
+
       wings = {
         left: fallback.leftWing,
         right: fallback.rightWing,
@@ -737,20 +933,35 @@ function buildCompanionVisuals() {
       };
     }
 
-    return { comp, root, mixer, actions, wings };
+    return {
+      comp,
+      root,
+      mixer,
+      actions,
+      wings,
+    };
   });
 }
 
 function disposeCompanionVisuals() {
   for (const entry of companionVisuals) {
+    entry.mixer?.stopAllAction();
+
     entry.root.traverse((node) => {
       if (node.isMesh) {
-        const mats = Array.isArray(node.material) ? node.material : [node.material];
-        for (const m of mats) m?.dispose?.();
+        const mats = Array.isArray(node.material)
+          ? node.material
+          : [node.material];
+
+        for (const m of mats) {
+          m?.dispose?.();
+        }
       }
     });
+
     companionsRoot.remove(entry.root);
   }
+
   companionVisuals = [];
 }
 
@@ -760,7 +971,7 @@ function loadGltf(url) {
   });
 }
 
-// Director action triggers
+// Director actions
 function triggerDirectorAction(action) {
   userTookCameraControl = false;
 
@@ -778,8 +989,11 @@ function triggerDirectorAction(action) {
 
   lifeCycle.triggerAction(action, {
     flowerIndex: lifeCycle.currentFlowerIndex,
-    preferCluster: action === DIRECTOR_ACTIONS.SIP_NECTAR && lifeCycle.clusterAnchors.length > 0,
+    preferCluster:
+      action === DIRECTOR_ACTIONS.SIP_NECTAR &&
+      lifeCycle.clusterAnchors.length > 0,
   });
+
   cameraTransitionActive = true;
   syncHudState();
 }
@@ -787,7 +1001,10 @@ function triggerDirectorAction(action) {
 for (const btn of actionButtons) {
   btn.addEventListener('click', () => {
     const action = btn.dataset.directorAction;
-    if (action) triggerDirectorAction(action);
+
+    if (action) {
+      triggerDirectorAction(action);
+    }
   });
 }
 
@@ -798,19 +1015,23 @@ nextFlowerBtn?.addEventListener('click', () => {
 
 autoCycleBtn?.addEventListener('click', () => {
   userTookCameraControl = false;
+
   lifeCycle.setControlMode(CONTROL_MODES.AUTO);
   cameraTransitionActive = true;
+
   syncHudState();
 });
 
-// HUD camera & pause bindings
+// Camera presets
 function setCameraPreset(presetName) {
   if (!CAMERA_PRESETS[presetName]) return;
+
   activeCameraPreset = presetName;
   userTookCameraControl = false;
 
   for (const btn of presetButtons) {
     const isMatch = btn.dataset.cameraPreset === presetName;
+
     btn.classList.toggle('is-active', isMatch);
     btn.setAttribute('aria-pressed', String(isMatch));
   }
@@ -818,17 +1039,31 @@ function setCameraPreset(presetName) {
   if (presetName === 'overview') {
     desiredCamPos.copy(CAMERA_PRESETS.overview.position);
     desiredCamTarget.copy(CAMERA_PRESETS.overview.target);
+
     cameraTransitionActive = true;
   } else if (presetName === 'flowers') {
     const box = new THREE.Box3().setFromObject(flowersRoot);
-    const center = box.isEmpty() ? CAMERA_PRESETS.flowers.target : box.getCenter(new THREE.Vector3());
+
+    const center = box.isEmpty()
+      ? CAMERA_PRESETS.flowers.target
+      : box.getCenter(new THREE.Vector3());
+
     desiredCamTarget.copy(center);
-    desiredCamPos.copy(center).add(new THREE.Vector3(0.85, 0.45, 1.35));
+
+    desiredCamPos.copy(center).add(
+      new THREE.Vector3(0.85, 0.45, 1.35)
+    );
+
     cameraTransitionActive = true;
   } else if (presetName === 'hummingbird') {
     const focus = lifeCycle.getFocusTarget(new THREE.Vector3());
+
     desiredCamTarget.copy(focus);
-    desiredCamPos.copy(focus).add(CAMERA_PRESETS.hummingbird.offset);
+
+    desiredCamPos.copy(focus).add(
+      CAMERA_PRESETS.hummingbird.offset
+    );
+
     cameraTransitionActive = true;
   }
 }
@@ -844,19 +1079,22 @@ for (const btn of presetButtons) {
   });
 }
 
-// Release automatic tour/preset camera immediately when the user drags or scrolls
+// Manual camera control
 controls.addEventListener('start', () => {
   cameraTransitionActive = false;
   userTookCameraControl = true;
 });
 
-// Resize handler
+// Resize
 function handleResize() {
   if (isDisposed) return;
+
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
-  camera.aspect = width / height;
+
+  camera.aspect = width / Math.max(height, 1);
   camera.updateProjectionMatrix();
+
   renderer.setSize(width, height);
 }
 
@@ -866,84 +1104,138 @@ window.addEventListener('resize', handleResize);
 async function initScene() {
   try {
     setLoadingMessage('Loading fairytale garden backdrop…');
+
     try {
       const gardenGltf = await loadGltf(ASSET_PATHS.garden);
+
       const normalizedGarden = normalizeModel(gardenGltf.scene, {
         targetMaxSize: 13.5,
         groundToZero: false,
         castShadow: false,
         receiveShadow: true,
       });
-      // Seat background backdrop slightly beneath the active meadow bed so shadows stay soft/unmuddy
+
       const gBox = new THREE.Box3().setFromObject(normalizedGarden);
+
       if (!gBox.isEmpty()) {
         normalizedGarden.position.y -= gBox.min.y + 0.42;
       }
+
       gardenShellRoot.add(normalizedGarden);
     } catch (_gardenError) {
-      // Optional backdrop: continue with meadow disc & sky dome if absent
+      // Optional backdrop.
     }
 
     setLoadingMessage('Loading ranunculus flowers…');
+
     const flowersGltf = await loadGltf(ASSET_PATHS.flowers);
+
     const normalizedFlowers = normalizeModel(flowersGltf.scene, {
       targetMaxSize: 1.55,
       groundToZero: true,
       castShadow: true,
       receiveShadow: true,
     });
+
     flowersRoot.add(normalizedFlowers);
 
     const rootBox = new THREE.Box3().setFromObject(flowersRoot);
+
     if (!rootBox.isEmpty()) {
       const center = rootBox.getCenter(new THREE.Vector3());
-      lifeCycle.config.boundsCenter.set(center.x, center.y + 0.12, center.z);
-      lifeCycle.config.boundsMinY = Math.max(rootBox.min.y + 0.28, 0.36);
+
+      lifeCycle.config.boundsCenter.set(
+        center.x,
+        center.y + 0.12,
+        center.z
+      );
+
+      lifeCycle.config.boundsMinY = Math.max(
+        rootBox.min.y + 0.28,
+        0.36
+      );
+
       lifeCycle.config.boundsMaxY = rootBox.max.y + 0.72;
     }
 
     const primaryAnchors = extractFlowerAnchors(flowersRoot);
-    const clusterAnchors = buildInstancedRanunculusRing(flowersRoot, primaryAnchors);
-    lifeCycle.setAnchors({ primary: primaryAnchors, clusters: clusterAnchors });
+
+    const clusterAnchors = buildInstancedRanunculusRing(
+      flowersRoot,
+      primaryAnchors
+    );
+
+    lifeCycle.setAnchors({
+      primary: primaryAnchors,
+      clusters: clusterAnchors,
+    });
 
     buildInstancedGrass(lifeCycle.anchors);
 
     setLoadingMessage('Loading hummingbird…');
+
     try {
       const birdGltf = await loadGltf(ASSET_PATHS.hummingbird);
-      const normalizedBird = normalizeModel(birdGltf.scene, {
+
+      // IMPORTANT:
+      // Use normalizeAnimatedModel for the hummingbird.
+      // Do not flatten its meshes: GLTF animation tracks need
+      // the original node hierarchy to animate the wings.
+      const normalizedBird = normalizeAnimatedModel(birdGltf.scene, {
         targetMaxSize: 0.26,
         groundToZero: false,
         castShadow: true,
         receiveShadow: true,
       });
+
       const pivotedBird = prepareHummingbirdPivot(normalizedBird);
+
       hummingbirdRoot.add(pivotedBird);
+
       birdTemplateSource = pivotedBird;
 
       if (birdGltf.animations && birdGltf.animations.length > 0) {
-        const preferred = birdGltf.animations.filter((a) => /wing|flap|fly|hover/i.test(a.name));
-        birdClips = preferred.length > 0 ? preferred : [birdGltf.animations[0]];
+        const preferred = birdGltf.animations.filter((a) =>
+          /wing|flap|fly|hover/i.test(a.name)
+        );
+
+        birdClips = preferred.length > 0
+          ? preferred
+          : [birdGltf.animations[0]];
+
         hummingbirdMixer = new THREE.AnimationMixer(pivotedBird);
+
         hummingbirdActions = birdClips.map((clip) => {
           const action = hummingbirdMixer.clipAction(clip);
+
+          action.enabled = true;
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          action.clampWhenFinished = false;
           action.play();
+
           return action;
         });
       } else {
         const wingNodes = [];
+
         pivotedBird.traverse((node) => {
           if (node.isMesh && /wing/i.test(node.name)) {
             wingNodes.push(node);
           }
         });
+
         if (wingNodes.length > 0) {
-          proceduralWings = { nodes: wingNodes, phase: 0 };
+          proceduralWings = {
+            nodes: wingNodes,
+            phase: 0,
+          };
         }
       }
     } catch (_birdError) {
       const fallback = createFallbackHummingbird(0x1e8f6b);
+
       hummingbirdRoot.add(fallback.group);
+
       proceduralWings = {
         left: fallback.leftWing,
         right: fallback.rightWing,
@@ -952,27 +1244,34 @@ async function initScene() {
     }
 
     buildCompanionVisuals();
+
     syncHudState();
     hideLoadingOverlay();
+
     setCameraPreset('overview');
     cameraTransitionActive = false;
   } catch (err) {
     showErrorOverlay(
-      `Failed to load ${ASSET_PATHS.flowers}: ${err?.message || 'Check file path and local server.'}`
+      `Failed to load ${ASSET_PATHS.flowers}: ${err?.message || 'Check file path and local server.'
+      }`
     );
   }
 }
 
 // Render loop
 const clock = new THREE.Clock();
+
 const tmpFocus = new THREE.Vector3();
 const tmpDelta = new THREE.Vector3();
 const tmpNormal = new THREE.Vector3();
 
 function updateCameraChoreography(dt) {
+  dt = safeDelta(dt);
+
   if (userTookCameraControl) return;
 
   const hint = lifeCycle.preferredCameraMode;
+
   if (hint !== lastCameraHint) {
     lastCameraHint = hint;
     cameraTransitionActive = true;
@@ -980,44 +1279,124 @@ function updateCameraChoreography(dt) {
 
   lifeCycle.getFocusTarget(tmpFocus);
 
-  if (hint === 'macro' && lifeCycle.anchors.length > 0) {
-    const anchor = lifeCycle.anchors[lifeCycle.currentFlowerIndex];
-    tmpNormal.copy(anchor.normal).normalize();
-    desiredCamTarget.copy(anchor.position).lerp(lifeCycle.position, 0.45);
-    desiredCamPos
-      .copy(desiredCamTarget)
-      .addScaledVector(tmpNormal, 0.68)
-      .add(new THREE.Vector3(0.14, 0.14, 0.12));
-
-    camera.position.lerp(desiredCamPos, 1 - Math.exp(-dt * 3.8));
-    controls.target.lerp(desiredCamTarget, 1 - Math.exp(-dt * 5.2));
+  if (
+    !Number.isFinite(tmpFocus.x) ||
+    !Number.isFinite(tmpFocus.y) ||
+    !Number.isFinite(tmpFocus.z)
+  ) {
     return;
   }
 
-  if (lifeCycle.stage === LIFE_STAGES.CIRCULAR_TOUR || hint === 'bird_panorama' || hint === 'orbit') {
-    const tourHint = lifeCycle.getCircularTourCameraHint(tourHintPos, tourHintTarget);
-    desiredCamPos.copy(tourHint.position);
-    desiredCamTarget.copy(tourHint.lookTarget);
+  if (hint === 'macro' && lifeCycle.anchors.length > 0) {
+    const anchor = lifeCycle.anchors[lifeCycle.currentFlowerIndex];
 
-    camera.position.lerp(desiredCamPos, 1 - Math.exp(-dt * 5.4));
-    controls.target.lerp(desiredCamTarget, 1 - Math.exp(-dt * 6.8));
-    return;
+    if (
+      anchor?.position &&
+      anchor?.normal &&
+      Number.isFinite(anchor.position.x) &&
+      Number.isFinite(anchor.position.y) &&
+      Number.isFinite(anchor.position.z)
+    ) {
+      tmpNormal.copy(anchor.normal).normalize();
+
+      desiredCamTarget
+        .copy(anchor.position)
+        .lerp(lifeCycle.position, 0.45);
+
+      desiredCamPos
+        .copy(desiredCamTarget)
+        .addScaledVector(tmpNormal, 0.68)
+        .add(new THREE.Vector3(0.14, 0.14, 0.12));
+
+      camera.position.lerp(
+        desiredCamPos,
+        1 - Math.exp(-dt * 3.8)
+      );
+
+      controls.target.lerp(
+        desiredCamTarget,
+        1 - Math.exp(-dt * 5.2)
+      );
+
+      return;
+    }
+  }
+
+  if (
+    lifeCycle.stage === LIFE_STAGES.CIRCULAR_TOUR ||
+    hint === 'bird_panorama' ||
+    hint === 'orbit'
+  ) {
+    const tourHint = lifeCycle.getCircularTourCameraHint(
+      tourHintPos,
+      tourHintTarget
+    );
+
+    if (
+      tourHint?.position &&
+      tourHint?.lookTarget &&
+      Number.isFinite(tourHint.position.x) &&
+      Number.isFinite(tourHint.position.y) &&
+      Number.isFinite(tourHint.position.z)
+    ) {
+      desiredCamPos.copy(tourHint.position);
+      desiredCamTarget.copy(tourHint.lookTarget);
+
+      camera.position.lerp(
+        desiredCamPos,
+        1 - Math.exp(-dt * 5.4)
+      );
+
+      controls.target.lerp(
+        desiredCamTarget,
+        1 - Math.exp(-dt * 6.8)
+      );
+
+      return;
+    }
   }
 
   if (hint === 'group') {
     desiredCamTarget.copy(tmpFocus);
-    desiredCamPos.copy(tmpFocus).add(new THREE.Vector3(0.25, 0.55, 2.25));
-    camera.position.lerp(desiredCamPos, 1 - Math.exp(-dt * 3.2));
-    controls.target.lerp(desiredCamTarget, 1 - Math.exp(-dt * 4.8));
+
+    desiredCamPos
+      .copy(tmpFocus)
+      .add(new THREE.Vector3(0.25, 0.55, 2.25));
+
+    camera.position.lerp(
+      desiredCamPos,
+      1 - Math.exp(-dt * 3.2)
+    );
+
+    controls.target.lerp(
+      desiredCamTarget,
+      1 - Math.exp(-dt * 4.8)
+    );
+
     return;
   }
 
   if (activeCameraPreset === 'hummingbird') {
-    desiredCamTarget.lerp(tmpFocus, 1 - Math.exp(-dt * 6));
+    desiredCamTarget.lerp(
+      tmpFocus,
+      1 - Math.exp(-dt * 6)
+    );
+
     if (cameraTransitionActive) {
-      desiredCamPos.copy(tmpFocus).add(CAMERA_PRESETS.hummingbird.offset);
-      camera.position.lerp(desiredCamPos, 1 - Math.exp(-dt * 4.5));
-      controls.target.lerp(desiredCamTarget, 1 - Math.exp(-dt * 6));
+      desiredCamPos
+        .copy(tmpFocus)
+        .add(CAMERA_PRESETS.hummingbird.offset);
+
+      camera.position.lerp(
+        desiredCamPos,
+        1 - Math.exp(-dt * 4.5)
+      );
+
+      controls.target.lerp(
+        desiredCamTarget,
+        1 - Math.exp(-dt * 6)
+      );
+
       if (
         camera.position.distanceToSquared(desiredCamPos) < 0.0004 &&
         controls.target.distanceToSquared(desiredCamTarget) < 0.0004
@@ -1026,12 +1405,28 @@ function updateCameraChoreography(dt) {
       }
     } else {
       tmpDelta.subVectors(tmpFocus, controls.target);
-      camera.position.addScaledVector(tmpDelta, 1 - Math.exp(-dt * 6));
-      controls.target.lerp(tmpFocus, 1 - Math.exp(-dt * 6));
+
+      camera.position.addScaledVector(
+        tmpDelta,
+        1 - Math.exp(-dt * 6)
+      );
+
+      controls.target.lerp(
+        tmpFocus,
+        1 - Math.exp(-dt * 6)
+      );
     }
   } else if (cameraTransitionActive) {
-    camera.position.lerp(desiredCamPos, 1 - Math.exp(-dt * 4.5));
-    controls.target.lerp(desiredCamTarget, 1 - Math.exp(-dt * 5.5));
+    camera.position.lerp(
+      desiredCamPos,
+      1 - Math.exp(-dt * 4.5)
+    );
+
+    controls.target.lerp(
+      desiredCamTarget,
+      1 - Math.exp(-dt * 5.5)
+    );
+
     if (
       camera.position.distanceToSquared(desiredCamPos) < 0.0004 &&
       controls.target.distanceToSquared(desiredCamTarget) < 0.0004
@@ -1043,32 +1438,57 @@ function updateCameraChoreography(dt) {
 
 function animate() {
   if (isDisposed) return;
+
   requestAnimationFrame(animate);
 
-  const dt = Math.min(clock.getDelta(), 0.1);
+  const dt = safeDelta(clock.getDelta());
   const elapsed = clock.elapsedTime;
 
+  // Grass wind
   if (grassWindMaterial?.uniforms?.uTime) {
-    grassWindMaterial.uniforms.uTime.value = lifeCycle.paused ? elapsed * 0.25 : elapsed;
+    grassWindMaterial.uniforms.uTime.value =
+      lifeCycle.paused ? elapsed * 0.25 : elapsed;
   }
 
+  // Lifecycle update
   lifeCycle.update(dt);
+
+  // Hummingbird movement
   hummingbirdRoot.position.copy(lifeCycle.position);
   hummingbirdRoot.quaternion.copy(lifeCycle.quaternion);
 
   const wingDt = lifeCycle.paused ? dt * 0.25 : dt;
   const wingScale = lifeCycle.paused ? 0.25 : 1.0;
 
+  // Advance the original GLTF animation continuously.
   if (hummingbirdMixer) {
     for (const action of hummingbirdActions) {
+      action.enabled = true;
+      action.paused = false;
       action.timeScale = wingScale;
+
+      if (!action.isRunning()) {
+        action.reset();
+        action.setLoop(THREE.LoopRepeat, Infinity);
+        action.play();
+      }
     }
+
     hummingbirdMixer.update(wingDt);
-  } else if (proceduralWings) {
+
+    // Refresh animated transforms after mixer updates.
+    hummingbirdRoot.updateMatrixWorld(true);
+  }
+
+  // Procedural wing fallback.
+  if (proceduralWings) {
     const flapSpeed = lifeCycle.paused ? 14 : 42;
     const flapAmp = lifeCycle.paused ? 0.22 : 0.55;
+
     proceduralWings.phase += wingDt * flapSpeed;
+
     const flap = Math.sin(proceduralWings.phase) * flapAmp;
+
     if (proceduralWings.left && proceduralWings.right) {
       proceduralWings.left.rotation.z = flap;
       proceduralWings.right.rotation.z = -flap;
@@ -1079,9 +1499,12 @@ function animate() {
     }
   }
 
+  // Companion updates
   for (const entry of companionVisuals) {
     const { comp, root, mixer, actions, wings } = entry;
+
     root.visible = comp.active;
+
     if (!comp.active) continue;
 
     root.position.copy(comp.position);
@@ -1089,18 +1512,33 @@ function animate() {
 
     if (mixer) {
       for (const action of actions) {
+        action.enabled = true;
+        action.paused = false;
         action.timeScale = wingScale * 1.04;
+
+        if (!action.isRunning()) {
+          action.reset();
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          action.play();
+        }
       }
+
       mixer.update(wingDt);
+      root.updateMatrixWorld(true);
     } else if (wings) {
       wings.phase += wingDt * (lifeCycle.paused ? 15 : 44);
-      const flap = Math.sin(wings.phase) * (lifeCycle.paused ? 0.22 : 0.55);
+
+      const flap = Math.sin(wings.phase) *
+        (lifeCycle.paused ? 0.22 : 0.55);
+
       wings.left.rotation.z = flap;
       wings.right.rotation.z = -flap;
     }
   }
 
+  // Camera choreography
   updateCameraChoreography(dt);
+
   controls.update();
   renderer.render(scene, camera);
 }

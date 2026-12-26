@@ -88,8 +88,20 @@ const DEFAULT_FALLBACK_ANCHORS = [
 ];
 
 function smoothstep(t) {
-  const c = THREE.MathUtils.clamp(t, 0, 1);
+  const c = THREE.MathUtils.clamp(Number.isFinite(t) ? t : 0, 0, 1);
   return c * c * (3 - 2 * c);
+}
+
+function sanitizeDt(dt) {
+  if (!Number.isFinite(dt) || dt <= 0) return 0;
+  return Math.min(dt, 0.05);
+}
+
+function ensureFiniteVector(vec, fallback) {
+  if (!Number.isFinite(vec.x) || !Number.isFinite(vec.y) || !Number.isFinite(vec.z)) {
+    vec.copy(fallback);
+  }
+  return vec;
 }
 
 function normalizeAnchorItem(item, idx, fallbackSource = 'primary') {
@@ -103,14 +115,14 @@ function normalizeAnchorItem(item, idx, fallbackSource = 'primary') {
       ? item.normal.clone()
       : new THREE.Vector3(item.normal?.x ?? 0, item.normal?.y ?? 0.2, item.normal?.z ?? 1);
 
-  if (normal.lengthSq() < 1e-6) {
+  if (!Number.isFinite(normal.lengthSq()) || normal.lengthSq() < 1e-6) {
     normal.set(0, 0.2, 1);
   }
   normal.normalize();
 
   const source = item.source ?? item.kind ?? fallbackSource;
   const clearanceRadius =
-    typeof item.clearanceRadius === 'number'
+    typeof item.clearanceRadius === 'number' && Number.isFinite(item.clearanceRadius)
       ? item.clearanceRadius
       : source === 'cluster'
         ? 0.28
@@ -157,10 +169,10 @@ export class HummingbirdLifeCycle {
     // Bird-relative framing metadata for CIRCULAR_TOUR ("partial bird + top-down vision")
     this.circularTourCameraHint = Object.freeze({
       style: 'bird_shoulder_panorama',
-      localOffset: new THREE.Vector3(0.06, 0.24, -0.52), // behind & slightly above shoulder
-      birdFrameCoverage: 0.24, // keeps wings/tail visible in lower frame
+      localOffset: new THREE.Vector3(0.06, 0.24, -0.52),
+      birdFrameCoverage: 0.24,
       lookAheadDistance: 1.35,
-      lookDownBias: -0.34, // tilts vision toward garden panorama ahead & below
+      lookDownBias: -0.34,
       fovHint: 58,
     });
 
@@ -382,9 +394,9 @@ export class HummingbirdLifeCycle {
 
   setManualInput(x = 0, y = 0, z = 0) {
     this.manualInput.set(
-      THREE.MathUtils.clamp(x, -1, 1),
-      THREE.MathUtils.clamp(y, -1, 1),
-      THREE.MathUtils.clamp(z, -1, 1)
+      THREE.MathUtils.clamp(Number.isFinite(x) ? x : 0, -1, 1),
+      THREE.MathUtils.clamp(Number.isFinite(y) ? y : 0, -1, 1),
+      THREE.MathUtils.clamp(Number.isFinite(z) ? z : 0, -1, 1)
     );
     if (this.manualInput.lengthSq() > 1) {
       this.manualInput.normalize();
@@ -504,14 +516,13 @@ export class HummingbirdLifeCycle {
       return normalized;
     });
 
-    // Expand soft garden bounds if instanced flower clusters sit farther out
     let maxExtent = this.config.boundsRadius;
     for (const anchor of this.anchors) {
       const dist = Math.hypot(
         anchor.position.x - this.config.boundsCenter.x,
         anchor.position.z - this.config.boundsCenter.z
       );
-      if (dist + 0.55 > maxExtent) {
+      if (Number.isFinite(dist) && dist + 0.55 > maxExtent) {
         maxExtent = dist + 0.55;
       }
     }
@@ -558,8 +569,12 @@ export class HummingbirdLifeCycle {
 
   update(dt) {
     if (this.paused) return this;
-    const clampedDt = Math.min(Math.max(dt, 0), 0.1);
+    const clampedDt = sanitizeDt(dt);
     if (clampedDt === 0) return this;
+
+    ensureFiniteVector(this.position, this.config.boundsCenter);
+    ensureFiniteVector(this.velocity, new THREE.Vector3());
+    ensureFiniteVector(this.forward, new THREE.Vector3(0, 0, -1));
 
     this.stageElapsed += clampedDt;
     if (this._blendElapsed < this._blendDuration) {
@@ -646,12 +661,12 @@ export class HummingbirdLifeCycle {
   }
 
   /**
-   * Smoothly chains into queued actions or the next blossom approach/transit
-   * without stopping or stalling in idle/pause.
+   * Keeps running in the selected Director mode when a timer completes (cycling blooms
+   * for SIP_NECTAR, chaining laps for CIRCULAR_TOUR, or renewing encounter for
+   * MEET_COMPANIONS) unless a queued action is waiting or the user switches modes.
    */
   _completeDirectorAction() {
     const finishedAction = this.activeDirectorAction;
-    this.activeDirectorAction = null;
 
     if (this.queuedAction) {
       const next = this.queuedAction;
@@ -660,19 +675,35 @@ export class HummingbirdLifeCycle {
       return;
     }
 
+    if (this.controlMode === CONTROL_MODES.DIRECTOR && finishedAction) {
+      if (finishedAction === DIRECTOR_ACTIONS.SIP_NECTAR) {
+        if (this.anchors.length > 0) {
+          this.currentFlowerIndex = (this.currentFlowerIndex + 1) % this.anchors.length;
+        }
+        this._beginSipNectar(this.config.sipDuration);
+        return;
+      }
+
+      if (finishedAction === DIRECTOR_ACTIONS.CIRCULAR_TOUR) {
+        this._beginCircularTour(this.config.tourDuration);
+        return;
+      }
+
+      if (finishedAction === DIRECTOR_ACTIONS.MEET_COMPANIONS) {
+        this._beginMeetCompanions(this.config.companionEncounterDuration);
+        return;
+      }
+    }
+
+    this.activeDirectorAction = null;
     this.dismissCompanions();
     this.controlMode = CONTROL_MODES.AUTO;
     this.preferredCameraMode = 'default';
 
     if (this.anchors.length > 0) {
       this.currentFlowerIndex = (this.currentFlowerIndex + 1) % this.anchors.length;
-      if (finishedAction === DIRECTOR_ACTIONS.CIRCULAR_TOUR) {
-        this._buildTransitCurve(this.anchors[this.currentFlowerIndex]);
-        this._enterStage(LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS, this.config.transitDuration, 'default');
-      } else {
-        this._buildApproachCurve(this.anchors[this.currentFlowerIndex]);
-        this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration, 'default');
-      }
+      this._buildTransitCurve(this.anchors[this.currentFlowerIndex]);
+      this._enterStage(LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS, this.config.transitDuration, 'default');
     } else {
       this._enterStage(LIFE_STAGES.PATROL_LOOP, this.config.patrolDuration, 'default');
     }
@@ -689,6 +720,8 @@ export class HummingbirdLifeCycle {
       this._updateCircularTourStage(dt);
     } else if (this.stage === LIFE_STAGES.MEET_COMPANIONS) {
       this._updateMeetCompanionsStage(dt);
+    } else if (this.activeDirectorAction) {
+      this.triggerAction(this.activeDirectorAction, { flowerIndex: this.currentFlowerIndex });
     } else {
       this._completeDirectorAction();
     }
@@ -696,7 +729,8 @@ export class HummingbirdLifeCycle {
 
   _updateSipNectarStage(dt) {
     const anchor = this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0];
-    const progress = THREE.MathUtils.clamp(this.stageElapsed / this.stageDuration, 0, 1);
+    const duration = Math.max(this.stageDuration, 0.25);
+    const progress = THREE.MathUtils.clamp(this.stageElapsed / duration, 0, 1);
     const approachFrac = this.config.sipApproachFraction;
 
     this._lastSamplePos.copy(this.position);
@@ -709,7 +743,7 @@ export class HummingbirdLifeCycle {
         this._orientToward(tangent.normalize(), dt, this._computeTurnBank(tangent));
       }
     } else {
-      const sipPhase = (this.stageElapsed - this.stageDuration * approachFrac) * this.config.sipPulseFrequency;
+      const sipPhase = (this.stageElapsed - duration * approachFrac) * this.config.sipPulseFrequency;
       const sipWave = (Math.sin(sipPhase) * 0.5 + 0.5) * this.config.sipPulseAmplitude;
       const bob = Math.sin(this.stageElapsed * 6.5) * (this.config.hoverBobAmplitude * 0.55);
       const sway = Math.cos(this.stageElapsed * 3.1) * (this.config.hoverSwayAmplitude * 0.4);
@@ -736,13 +770,14 @@ export class HummingbirdLifeCycle {
     this._applyEntryBlend();
     this.velocity.subVectors(this.position, this._lastSamplePos).divideScalar(dt);
 
-    if (this.stageElapsed >= this.stageDuration) {
+    if (this.stageElapsed >= duration) {
       this._completeDirectorAction();
     }
   }
 
   _updateCircularTourStage(dt) {
-    const progress = THREE.MathUtils.clamp(this.stageElapsed / this.stageDuration, 0, 1);
+    const duration = Math.max(this.stageDuration, 0.25);
+    const progress = THREE.MathUtils.clamp(this.stageElapsed / duration, 0, 1);
     const eased = smoothstep(Math.min(1, progress * 1.08));
     const totalAngle = Math.PI * 2 * this.config.tourRevolutions;
     const angle = this._tourStartAngle + eased * totalAngle;
@@ -769,7 +804,7 @@ export class HummingbirdLifeCycle {
     this._orientToward(tangent, dt, -this.config.maxBankAngle * 0.78);
     this._applyEntryBlend();
 
-    if (this.stageElapsed >= this.stageDuration) {
+    if (this.stageElapsed >= duration) {
       this._completeDirectorAction();
     }
   }
@@ -798,10 +833,11 @@ export class HummingbirdLifeCycle {
     }
     this._applyEntryBlend();
 
-    if (this.stageElapsed >= this.stageDuration * 0.82) {
+    const duration = Math.max(this.stageDuration, 0.25);
+    if (this.stageElapsed >= duration * 0.86) {
       this.dismissCompanions();
     }
-    if (this.stageElapsed >= this.stageDuration) {
+    if (this.stageElapsed >= duration) {
       this._completeDirectorAction();
     }
   }
@@ -911,7 +947,7 @@ export class HummingbirdLifeCycle {
     switch (this.stage) {
       case LIFE_STAGES.APPROACHING_FLOWER:
         this._updateCurveStage(dt, () => {
-          const anchor = this.anchors[this.currentFlowerIndex];
+          const anchor = this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0];
           this._computeHoverPoint(anchor, this._hoverAnchorPos);
           this._hoverLookTarget.copy(anchor.position);
           this._enterStage(LIFE_STAGES.HOVER_FEEDING, anchor.dwellSeconds, 'default');
@@ -922,7 +958,7 @@ export class HummingbirdLifeCycle {
       case LIFE_STAGES.FLOWER_LOCKED_FEEDING:
         this._updateHoverStage(dt, this._hoverAnchorPos, this._hoverLookTarget, () => {
           if (this.anchors.length <= 1) {
-            this._buildApproachCurve(this.anchors[this.currentFlowerIndex]);
+            this._buildApproachCurve(this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0]);
             this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration, 'default');
             return;
           }
@@ -935,7 +971,7 @@ export class HummingbirdLifeCycle {
 
       case LIFE_STAGES.TRANSIT_BETWEEN_FLOWERS:
         this._updateCurveStage(dt, () => {
-          this._buildApproachCurve(this.anchors[this.currentFlowerIndex]);
+          this._buildApproachCurve(this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0]);
           this._enterStage(LIFE_STAGES.APPROACHING_FLOWER, this.config.approachDuration, 'default');
         });
         break;
@@ -963,7 +999,7 @@ export class HummingbirdLifeCycle {
         return;
       }
 
-      const anchor = this.anchors[this.currentFlowerIndex];
+      const anchor = this.anchors[this.currentFlowerIndex] ?? DEFAULT_FALLBACK_ANCHORS[0];
       this._computeHoverPoint(anchor, this._lockedAnchorPos);
       this._lockedLookTarget.copy(anchor.position);
 
@@ -1159,7 +1195,13 @@ export class HummingbirdLifeCycle {
   }
 
   _updateCurveStage(dt, onComplete) {
-    const rawT = THREE.MathUtils.clamp(this.stageElapsed / this.stageDuration, 0, 1);
+    if (!this._segmentCurve) {
+      onComplete();
+      return;
+    }
+
+    const duration = Math.max(this.stageDuration, 0.25);
+    const rawT = THREE.MathUtils.clamp(this.stageElapsed / duration, 0, 1);
     const easedT = smoothstep(rawT);
 
     this._lastSamplePos.copy(this.position);
@@ -1204,7 +1246,8 @@ export class HummingbirdLifeCycle {
   }
 
   _updatePatrolStage(dt) {
-    const angle = (this.stageElapsed / this.stageDuration) * Math.PI * 2;
+    const duration = Math.max(this.stageDuration, 0.25);
+    const angle = (this.stageElapsed / duration) * Math.PI * 2;
     const radius = Math.min(1.25, this.config.boundsRadius * 0.65);
     const targetX = this.config.boundsCenter.x + Math.cos(angle) * radius;
     const targetZ = this.config.boundsCenter.z + Math.sin(angle) * radius;
