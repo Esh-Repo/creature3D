@@ -1003,6 +1003,7 @@ for (const btn of actionButtons) {
     const action = btn.dataset.directorAction;
 
     if (action) {
+      playSceneAudio(action); // Play corresponding audio
       triggerDirectorAction(action);
     }
   });
@@ -1543,5 +1544,47 @@ function animate() {
   renderer.render(scene, camera);
 }
 
+
+// Audio setup
+const audio = {
+  nectar: new Audio("./audio/nectar.m4a"),
+  hummingbird: new Audio("./audio/hummingbird.m4a"),
+  ambient: new Audio("./audio/ambient.m4a"),
+};
+
+Object.values(audio).forEach((sound) => {
+  sound.loop = true;
+  sound.volume = 0.7;
+});
+
+function playSceneAudio(action) {
+  // Stop previous sounds
+  Object.values(audio).forEach((sound) => {
+    sound.pause();
+    sound.currentTime = 0;
+  });
+
+  if (action === "SIP_NECTAR") {
+    audio.nectar.volume = 0.8;
+    audio.hummingbird.volume = 0.5;
+    audio.nectar.play();
+    audio.hummingbird.play();
+  } 
+  else if (action === "MEET_COMPANIONS") {
+    audio.hummingbird.volume = 1.0; // More chirping
+    audio.ambient.volume = 0.35;
+    audio.hummingbird.play();
+    audio.ambient.play();
+  } 
+  else if (action === "CIRCULAR_TOUR") {
+    audio.ambient.volume = 0.8; // Gentle windy music
+    audio.hummingbird.volume = 0.25;
+    audio.ambient.play();
+    audio.hummingbird.play();
+  }
+}
+
+
 initScene();
 animate();
+
