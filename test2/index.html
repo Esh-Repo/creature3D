@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+    <meta name="theme-color" content="#9bc8dc">
+
+    <title>Hummingbird Garden</title>
+
+    <!-- Main stylesheet -->
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Three.js import map -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+
+<body>
+
+    <!-- ======================================
+         MAIN 3D WORLD
+    ======================================= -->
+
+    <main id="game">
+
+        <div id="scene"></div>
+
+
+        <!-- ==================================
+             LOADING SCREEN
+        =================================== -->
+
+        <div id="loading">
+
+            <div class="loading-content">
+
+                <div class="loading-icon">✿</div>
+
+                <h1>Hummingbird Garden</h1>
+
+                <p id="loading-text">
+                    Preparing your garden...
+                </p>
+
+                <div class="loading-bar">
+                    <div id="loading-progress"></div>
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================
+             TOP INFORMATION
+        =================================== -->
+
+        <header id="top-ui">
+
+            <div class="brand">
+
+                <div class="brand-icon">✿</div>
+
+                <div>
+                    <h1>Hummingbird Garden</h1>
+                    <p>A little world of life</p>
+                </div>
+
+            </div>
+
+            <div id="nectar-counter">
+
+                <span class="nectar-icon">✦</span>
+
+                <span id="nectar-value">0</span>
+
+                <span class="nectar-label">
+                    Nectar
+                </span>
+
+            </div>
+
+        </header>
+
+
+        <!-- ==================================
+             INTERACTION MESSAGE
+        =================================== -->
+
+        <div id="interaction-message">
+
+            <div class="interaction-icon">✿</div>
+
+            <div class="interaction-text">
+
+                <strong id="interaction-title">
+                    Explore the garden
+                </strong>
+
+                <p id="interaction-description">
+                    Find a flower and approach it.
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================
+             NECTAR DRINKING INDICATOR
+        =================================== -->
+
+        <div id="nectar-indicator">
+
+            <div class="nectar-indicator-icon">
+                ✦
+            </div>
+
+            <div class="nectar-indicator-content">
+
+                <strong>Drinking nectar</strong>
+
+                <div class="nectar-progress-track">
+                    <div id="nectar-progress"></div>
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================
+             FLIGHT CONTROLS
+        =================================== -->
+
+        <div id="controls-panel">
+
+            <div class="controls-heading">
+                FLIGHT CONTROLS
+            </div>
+
+            <div class="keyboard-controls">
+
+                <div class="key-row">
+                    <span class="key empty"></span>
+                    <span class="key">W</span>
+                    <span class="key empty"></span>
+                </div>
+
+                <div class="key-row">
+                    <span class="key">A</span>
+                    <span class="key">S</span>
+                    <span class="key">D</span>
+                </div>
+
+            </div>
+
+            <div class="control-description">
+
+                <p>W A S D — Fly</p>
+
+                <p>SPACE — Rise</p>
+
+                <p>SHIFT — Descend</p>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==================================
+             BOTTOM STATUS
+        =================================== -->
+
+        <div id="bottom-ui">
+
+            <div id="flight-status">
+
+                <span class="status-dot"></span>
+
+                <span id="flight-status-text">
+                    Ready to fly
+                </span>
+
+            </div>
+
+            <div class="bottom-hint">
+                Guide your hummingbird towards flowers
+            </div>
+
+        </div>
+
+
+        <!-- ==================================
+             ERROR DISPLAY
+        =================================== -->
+
+        <div id="error"></div>
+
+    </main>
+
+
+    <!-- ======================================
+         GAME JAVASCRIPT
+    ======================================= -->
+
+    <script type="module" src="game.js"></script>
+
+</body>
+
+</html>

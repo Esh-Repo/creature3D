@@ -1,0 +1,73 @@
+1. life-cycle.js
+Add director actions & stages: Add SIP_NECTAR, CIRCULAR_TOUR, and MEET_COMPANIONS to LIFE_STAGES (plus friendly STAGE_LABELS), alongside a triggerAction(action, opts) API and an optional one-slot queue so clicking a new button interrupts smoothly instead of snapping.
+
+Smooth entry blending: Store a blendFromPos / blendFromQuat / blendElapsed window whenever a new action starts (e.g., 0.45s–0.7s ease-in-out) so transitioning from a hover or tour into a sip or orbit never pops.
+
+Sip Nectar choreography:
+
+Compute a beak-safe approach point along the active bloom’s outward normal, then ease in to a steady feeding hover with subtle micro-bobbing and a gentle "sip" pulse (slight forward/back beak oscillation without entering the petals).
+
+Expose a preferredCameraMode hint ('macro' during sip, 'orbit' during circular tour, 'group' during companion encounter) so main.js can frame it naturally.
+
+Circular Tour choreography:
+
+Parameterize a continuous 360° (or multi-lap) helical orbit around the flower bed center using boundsCenter and a safe radius outside the outer stem/petal box, with smooth banking (_computeTurnBank) and a clean exit arc back to a blossom when finished.
+
+Companion hummingbird state:
+
+Track companion states (ENTERING, GREETING_DANCE, FORAGING, EXITING) and relative offsets/orbit slots around the lead bird or secondary blooms so companions fly in from off-camera, weave without colliding, and stay bounded inside the garden volume.
+
+Keep timers non-stalling: Always advance stageElapsed (when not paused) and guarantee every action has either a finite duration that returns to the garden loop or a clean re-trigger path.
+
+2. main.js
+Garden environment & atmosphere:
+
+Add a grounded meadow/mossy disc under flowersRoot with soft shadow receiving, subtle distance FogExp2, and optional lighting mood presets (e.g., Morning Dew, Golden Hour) to give the blooms depth.
+
+Keep RoomEnvironment IBL and tune rim/key light contrast so iridescent/wing silhouettes read clearly during macro sips.
+
+Action-director bindings (replacing manual flight pads):
+
+Replace or retire the WASD/D-pad steering wiring in favor of action triggers for Sip Nectar, Circular Tour, Meet Friends (toggle/spawn 1–2 companions), Next Bloom, and Return / Auto.
+
+Keep OrbitControls user-first: any pointer drag/wheel immediately cancels camera auto-framing so the user can inspect freely.
+
+Smooth camera choreography:
+
+Map lifeCycle.preferredCameraMode to damped camera transitions:
+
+macro: ease closer along the bloom’s viewing vector while keeping the bird + blossom center framed.
+
+orbit: widen slightly and smoothly track the tour center.
+
+group: pull back enough to frame both the lead hummingbird and companion birds.
+
+Companion hummingbird instances:
+
+Clone the normalized hummingbirdRoot / AnimationMixer setup (or fallback bird) into 1–2 CompanionBird entries with slight scale/hue/phase offsets so their wing beats aren’t robotically locked in sync.
+
+Update all mixers/procedural wings using wingDt (keeping a gentle hover flap even when flight is paused) and dispose/hide companions cleanly on exit.
+
+HUD sync: Update syncHudState() to reflect active director action, companion count, and bloom index.
+
+3. index.html
+Swap the D-pad dock for a Director bar: Remove the directional W/A/S/D/Up/Down pad and verbose flight keybind hint; keep the existing #life-stage-badge, #btn-play-pause, and camera preset buttons intact.
+
+Add action buttons with clean hooks:
+
+data-director-action="SIP_NECTAR" (Sip Nectar)
+
+data-director-action="CIRCULAR_TOUR" (Circular Tour)
+
+data-director-action="MEET_COMPANIONS" (Meet Friends, with aria-pressed toggle state)
+
+#btn-next-flower (Next Bloom) and optional #btn-auto-cycle (Auto Cycle)
+
+Optional mood selector (compact): A tiny select or 2–3 chip buttons (data-mood="dew" | "golden" | "shade") inside a HUD group if you want lighting shifts.
+
+4. styles.css
+Director dock layout: Replace .controller-pad grid rules with a clean horizontal/wrapping .director-actions row that stays compact on desktop and stacks cleanly on mobile (@media (max-width: 720px)).
+
+Active & busy states: Style [data-director-action].is-running (subtle accent border/pulse) and [aria-pressed="true"] for Meet Friends toggle state, while keeping .hud pointer-events: none outside .hud__group so orbiting the garden is never blocked.
+
+Polish: Add a subtle vignette or soft transition on .stage-badge so mode/action shifts feel cohesive with the garden backdrop.
