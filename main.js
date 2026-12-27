@@ -187,7 +187,7 @@ scene.add(companionsRoot);
 const lifeCycle = new HummingbirdLifeCycle({
   hoverStandOff: 0.4,
   minFlowerClearance: 0.28,
-  companionCount: 2,
+  companionCount: 4,
 });
 
 // State
@@ -1585,6 +1585,8 @@ function playSceneAudio(action) {
 }
 
 
-initScene();
+initScene().then(() => {
+  triggerDirectorAction(DIRECTOR_ACTIONS.SIP_NECTAR);
+});
 animate();
 

@@ -1,0 +1,13 @@
+1) 
+
+Using python
+python -m http.server 8000
+
+        Or
+
+Using PHP
+php -S localhost:8000
+
+2) Then open browser
+
+localhost:8000
