@@ -187,7 +187,7 @@ scene.add(companionsRoot);
 const lifeCycle = new HummingbirdLifeCycle({
   hoverStandOff: 0.4,
   minFlowerClearance: 0.28,
-  companionCount: 4,
+  companionCount: 3,
 });
 
 // State
@@ -222,7 +222,7 @@ function safeDelta(dt) {
 function formatHudStatus(label) {
   const bloomInfo =
     lifeCycle.anchors.length > 0
-      ? ` · Bloom ${lifeCycle.currentFlowerIndex + 1}/${lifeCycle.anchors.length}`
+      ? `  | Flower ${lifeCycle.currentFlowerIndex + 1}/${lifeCycle.anchors.length}`
       : '';
 
   const activeCompanions = lifeCycle.getActiveCompanionCount();
@@ -1026,46 +1026,34 @@ autoCycleBtn?.addEventListener('click', () => {
 // Camera presets
 function setCameraPreset(presetName) {
   if (!CAMERA_PRESETS[presetName]) return;
-
   activeCameraPreset = presetName;
   userTookCameraControl = false;
+  cameraTransitionActive = true;
+
+  // Release any Director camera lock so Overview / Hummingbird / Flowers actually take effect
+  if (lifeCycle.preferredCameraMode !== 'default') {
+    lifeCycle.preferredCameraMode = 'default';
+    lastCameraHint = 'default';
+  }
 
   for (const btn of presetButtons) {
     const isMatch = btn.dataset.cameraPreset === presetName;
-
     btn.classList.toggle('is-active', isMatch);
     btn.setAttribute('aria-pressed', String(isMatch));
   }
 
   if (presetName === 'overview') {
-    desiredCamPos.copy(CAMERA_PRESETS.overview.position);
-    desiredCamTarget.copy(CAMERA_PRESETS.overview.target);
-
-    cameraTransitionActive = true;
+    desiredCamPos.set(0, 1.55, 3.6);
+    desiredCamTarget.set(0, 0.9, 0);
   } else if (presetName === 'flowers') {
     const box = new THREE.Box3().setFromObject(flowersRoot);
-
-    const center = box.isEmpty()
-      ? CAMERA_PRESETS.flowers.target
-      : box.getCenter(new THREE.Vector3());
-
+    const center = box.isEmpty() ? CAMERA_PRESETS.flowers.target : box.getCenter(new THREE.Vector3());
     desiredCamTarget.copy(center);
-
-    desiredCamPos.copy(center).add(
-      new THREE.Vector3(0.85, 0.45, 1.35)
-    );
-
-    cameraTransitionActive = true;
+    desiredCamPos.copy(center).add(new THREE.Vector3(0.85, 0.45, 1.35));
   } else if (presetName === 'hummingbird') {
     const focus = lifeCycle.getFocusTarget(new THREE.Vector3());
-
     desiredCamTarget.copy(focus);
-
-    desiredCamPos.copy(focus).add(
-      CAMERA_PRESETS.hummingbird.offset
-    );
-
-    cameraTransitionActive = true;
+    desiredCamPos.copy(focus).add(CAMERA_PRESETS.hummingbird.offset);
   }
 }
 
@@ -1442,7 +1430,7 @@ function animate() {
 
   requestAnimationFrame(animate);
 
-  const dt = safeDelta(clock.getDelta());
+  const dt = Math.min(Math.max(clock.getDelta(), 0.001), 0.05);
   const elapsed = clock.elapsedTime;
 
   // Grass wind
