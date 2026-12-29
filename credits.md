@@ -52,7 +52,7 @@ All third-party 3D assets remain the property of their respective creators and a
 
 - **File:** `generic_ranunculus_flower.glb`
 - **Model:** [Generic Ranunculus Flower](https://sketchfab.com/3d-models/generic-ranunculus-flower-fc8c0cd50b7f4e108d054c401b2bc148)
-- **Creator:** [To be confirmed](https://sketchfab.com/assetfactory)
+- **Creator:** [assetfactory](https://sketchfab.com/assetfactory)
 - **License:** Sketchfab Free Standard License.
 
 **License information provided by the creator:**
