@@ -1,50 +1,119 @@
-# 3D Assets & Credits
+# 3D Models & Asset Credits
 
-This project uses 3D models and animated assets created by talented artists and shared through [Sketchfab](https://sketchfab.com/).
+This project uses 3D models sourced from [Sketchfab](https://sketchfab.com/). We are grateful to the artists and creators who generously share their work with the community.
 
-We sincerely thank the original creators for making their work available to the 3D community.
+All third-party 3D assets remain the property of their respective creators and are used according to their respective licenses.
 
-## 3D Model Credits
+## 3D Model Attributions
 
-### 1. Animals & Insects – Animated Collection
+### 1. Animated Hovering Flying Hummingbird Loop
 
-- **Creator:** [Jungle Jim (@jungle_jim)](https://sketchfab.com/jungle_jim)
-- **Source:** [Animals & Insects – Animated Collection](https://sketchfab.com/jungle_jim/collections/animals-insects-animated-615b5faec66e46a680e9d306464d95d7)
-- **License:** To be verified for each individual model.
+- **File:** `animated_hovering_flying_hummingbird_loop.glb`
+- **Model:** [Animated Hovering Flying Hummingbird Loop](https://skfb.ly/o9rHy)
+- **Creator:** [LasquetiSpice](https://sketchfab.com/LasquetiSpice)
+- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](http://creativecommons.org/licenses/by/4.0/)
 
-### 2. Hummingbird – Flying020
+### 2. Cairn's Birdwing
 
-- **Creator:** To be confirmed.
-- **Source:** [Hummingbird – Flying020](https://sketchfab.com/3d-models/hummingbird---flying020-537eb15ea5b74605b3bbbdef9a9e2e05)
-- **License:** To be confirmed.
+- **File:** `cairns_birdwing.glb`
+- **Model:** [Cairn's Birdwing](https://skfb.ly/oEDEM)
+- **Creator:** [eb78](https://sketchfab.com/eb78)
+- **License:** [Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)](http://creativecommons.org/licenses/by-sa/4.0/)
 
-### 3. Flower
+### 3. Danaid Butterfly
 
-- **Creator:** To be confirmed.
-- **Source:** [Flower](https://sketchfab.com/3d-models/flower-0fcaca93ce974129ba6188dda6e3b742)
-- **License:** To be confirmed.
+- **File:** `danaid_butterfly.glb`
+- **Model:** [Danaid Butterfly](https://skfb.ly/oELOS)
+- **Creator:** [eb78](https://sketchfab.com/eb78)
+- **License:** [Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)](http://creativecommons.org/licenses/by-sa/4.0/)
 
 ### 4. Fairytale Garden
 
+- **File:** `fairytale_garden.glb`
+- **Model:** [Fairytale_Garden](https://skfb.ly/oJISS)
 - **Creator:** [Giimann](https://sketchfab.com/@giimann)
-- **Source:** [Fairytale Garden](https://sketchfab.com/3d-models/fairytale-garden-bc4b1df99f764a7384870dd64ed47313)
-- **License:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)
+- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](http://creativecommons.org/licenses/by/4.0/)
 
-This model is used under the CC BY 4.0 license. Appropriate attribution is provided to the original creator.
+### 5. Flower
 
-## License & Copyright Notice
+- **File:** `flower.glb`
+- **Model:** [Flower](https://skfb.ly/oKZtP)
+- **Creator:** [milaha](https://sketchfab.com/milaha)
+- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](http://creativecommons.org/licenses/by/4.0/)
 
-- All 3D models remain the property of their respective creators.
-- Each model is subject to its original license and usage conditions.
-- Modifications or adaptations, where applicable, will be documented.
-- The project's source code and original assets are separate from these third-party 3D assets.
+### 6. Flying Hummingbird
 
-Please refer to the original Sketchfab model pages for creator information and licensing details.
+- **File:** `flying_hummingbird.glb`
+- **Model:** [Animated Hovering Flying Hummingbird Loop](https://skfb.ly/o9rHy)
+- **Creator:** [LasquetiSpice](https://sketchfab.com/LasquetiSpice)
+- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](http://creativecommons.org/licenses/by/4.0/)
 
-## Acknowledgements
+### 7. Generic Ranunculus Flower
 
-Special thanks to all the artists and creators who share their amazing 3D work with the community.
+- **File:** `generic_ranunculus_flower.glb`
+- **Model:** [Generic Ranunculus Flower](https://sketchfab.com/3d-models/generic-ranunculus-flower-fc8c0cd50b7f4e108d054c401b2bc148)
+- **Creator:** [To be confirmed](https://sketchfab.com/assetfactory)
+- **License:** Sketchfab Free Standard License.
 
-Your creativity and generosity help make projects like this possible.
+**License information provided by the creator:**
 
-**All rights and credits for third-party 3D assets belong to their respective creators.**
+Permitted worldwide, across all types of media, for commercial and non-commercial use, and in derivative works, subject to the applicable basic restrictions.
+
+Please refer to the original model page for the complete license terms.
+
+### 8. Hummingbird – Flying020
+
+- **File:** `hummingbird___flying020.glb`
+- **Model:** [Hummingbird – Flying020](https://skfb.ly/oFvUO)
+- **Creator:** [SabininAA](https://sketchfab.com/SabininAA)
+- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](http://creativecommons.org/licenses/by/4.0/)
+
+### 9. Hummingbird – Flying006
+
+- **File:** `hummingbird__flying006.glb`
+- **Model:** [Hummingbird – Flying006](https://skfb.ly/oFwMX)
+- **Creator:** [SabininAA](https://sketchfab.com/SabininAA)
+- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](http://creativecommons.org/licenses/by/4.0/)
+
+### 10. Hummingbird – Rigged, 6 Animations (Open Bill)
+
+- **File:** `hummingbird__rigged_6_animations_open_bill.glb`
+- **Model:** [Hummingbird – Rigged, 6 Animations (Open Bill)](https://skfb.ly/pOBt8)
+- **Creator:** [Animal Animator](https://sketchfab.com/AnimalAnimator)
+- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](http://creativecommons.org/licenses/by/4.0/)
+
+### 11. Lily Flower
+
+- **File:** `lily_flower.glb`
+- **Model:** [Lily Flower](https://skfb.ly/6WVxZ)
+- **Creator:** [Michelle.Q](https://sketchfab.com/Michelle.Q)
+- **License:** [Creative Commons Attribution 4.0 (CC BY 4.0)](http://creativecommons.org/licenses/by/4.0/)
+
+### 12. Nine Spotted Moth
+
+- **File:** `nine_spotted_moth.glb`
+- **Model:** [Nine Spotted Moth](https://skfb.ly/oMXKT)
+- **Creator:** [eb78](https://sketchfab.com/eb78)
+- **License:** [Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)](http://creativecommons.org/licenses/by-sa/4.0/)
+
+---
+
+## License & Usage Notice
+
+The third-party assets listed above are subject to their respective licenses.
+
+- **CC BY 4.0:** Allows sharing and adaptation, including commercially, provided appropriate attribution is given, a license link is provided, and changes are indicated.
+- **CC BY-SA 4.0:** Allows sharing and adaptation, including commercially, provided appropriate attribution is given and adaptations are distributed under the same license.
+- **Sketchfab Free Standard License:** Assets are subject to Sketchfab's applicable usage restrictions and terms. This license should not be treated as equivalent to a Creative Commons license.
+
+Any modifications or adaptations made to third-party assets should be identified where required by the applicable license.
+
+The project's own source code and license do not override the licenses governing these third-party assets.
+
+## Special Thanks
+
+A heartfelt thank-you to all the 3D artists and creators whose work makes this project possible.
+
+Please visit their original Sketchfab pages to explore more of their creations and support their work.
+
+**All credit for third-party 3D models belongs to their respective creators.**
