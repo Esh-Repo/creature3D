@@ -108,7 +108,7 @@ body {
   margin-right: 2px;
 }
 
-.stage-badge {
+/* .stage-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -124,7 +124,7 @@ body {
     border-color 220ms ease,
     color 220ms ease,
     box-shadow 220ms ease;
-}
+} */
 
 .stage-badge::before {
   content: "";

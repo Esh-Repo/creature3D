@@ -1,4 +1,3 @@
-
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -15,6 +14,8 @@ const ASSET_PATHS = {
   flowers: './models/generic_ranunculus_flower.glb',
   hummingbird: './models/hummingbird___flying020.glb',
   garden: './models/fairytale_garden.glb',
+  cairnsBirdwing: './models/cairns_birdwing.glb',
+  nineSpottedMoth: './models/nine_spotted_moth.glb',
 };
 
 const DAYLIGHT_PRESET = Object.freeze({
@@ -183,11 +184,15 @@ const companionsRoot = new THREE.Group();
 companionsRoot.name = 'CompanionsRoot';
 scene.add(companionsRoot);
 
+const butterfliesRoot = new THREE.Group();
+butterfliesRoot.name = 'ButterfliesRoot';
+scene.add(butterfliesRoot);
+
 // Lifecycle
 const lifeCycle = new HummingbirdLifeCycle({
   hoverStandOff: 0.4,
   minFlowerClearance: 0.28,
-  companionCount: 2,
+  companionCount: 3,
 });
 
 // State
@@ -209,8 +214,12 @@ let hummingbirdMixer = null;
 let hummingbirdActions = [];
 let proceduralWings = null;
 let companionVisuals = [];
+let butterflyRigs = [];
 let grassWindMaterial = null;
 let isDisposed = false;
+
+const butterflyTmpPos = new THREE.Vector3();
+const butterflyTmpNext = new THREE.Vector3();
 
 // Safe animation delta
 function safeDelta(dt) {
@@ -222,7 +231,7 @@ function safeDelta(dt) {
 function formatHudStatus(label) {
   const bloomInfo =
     lifeCycle.anchors.length > 0
-      ? ` · Bloom ${lifeCycle.currentFlowerIndex + 1}/${lifeCycle.anchors.length}`
+      ? `  | Flower ${lifeCycle.currentFlowerIndex + 1}/${lifeCycle.anchors.length}`
       : '';
 
   const activeCompanions = lifeCycle.getActiveCompanionCount();
@@ -965,6 +974,161 @@ function disposeCompanionVisuals() {
   companionVisuals = [];
 }
 
+// Realistic butterflies & moth flight rigs (cairns_birdwing.glb + nine_spotted_moth.glb)
+async function buildButterflyFlock() {
+  butterflyRigs = [];
+  butterfliesRoot.clear();
+
+  const specs = [
+    {
+      path: ASSET_PATHS.cairnsBirdwing,
+      name: 'CairnsBirdwing_1',
+      targetMaxSize: 0.22,
+      scale: 1.0,
+      phase: 0.0,
+      speed: 0.42,
+      radiusX: 1.08,
+      radiusZ: 0.88,
+      baseY: 1.24,
+      bobAmp: 0.14,
+      timeScale: 1.15,
+    },
+    {
+      path: ASSET_PATHS.cairnsBirdwing,
+      name: 'CairnsBirdwing_2',
+      targetMaxSize: 0.22,
+      scale: 0.88,
+      phase: 2.2,
+      speed: 0.36,
+      radiusX: 1.32,
+      radiusZ: 1.04,
+      baseY: 1.44,
+      bobAmp: 0.17,
+      timeScale: 1.06,
+    },
+    {
+      path: ASSET_PATHS.nineSpottedMoth,
+      name: 'NineSpottedMoth_1',
+      targetMaxSize: 0.18,
+      scale: 1.0,
+      phase: 4.3,
+      speed: 0.52,
+      radiusX: 0.92,
+      radiusZ: 1.12,
+      baseY: 1.12,
+      bobAmp: 0.12,
+      timeScale: 1.38,
+    },
+  ];
+
+  const loadedTemplates = new Map();
+
+  for (const spec of specs) {
+    let template = loadedTemplates.get(spec.path);
+
+    if (!template) {
+      try {
+        const gltf = await loadGltf(spec.path);
+        const normalized = normalizeAnimatedModel(gltf.scene, {
+          targetMaxSize: spec.targetMaxSize,
+          groundToZero: false,
+          castShadow: true,
+          receiveShadow: false,
+        });
+        template = {
+          scene: normalized,
+          clip: gltf.animations?.[0] ?? null,
+        };
+        loadedTemplates.set(spec.path, template);
+      } catch (_err) {
+        loadedTemplates.set(spec.path, null);
+        continue;
+      }
+    }
+
+    if (!template) continue;
+
+    const root = new THREE.Group();
+    root.name = spec.name;
+
+    const cloned = SkeletonUtils.clone(template.scene);
+    cloned.rotation.y = Math.PI;
+    cloned.scale.multiplyScalar(spec.scale);
+    root.add(cloned);
+    butterfliesRoot.add(root);
+
+    let mixer = null;
+    let action = null;
+
+    if (template.clip) {
+      mixer = new THREE.AnimationMixer(cloned);
+      action = mixer.clipAction(template.clip);
+      action.enabled = true;
+      action.paused = false;
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.clampWhenFinished = false;
+      action.time = spec.phase * 0.7;
+      action.play();
+    }
+
+    butterflyRigs.push({
+      root,
+      mixer,
+      action,
+      phase: spec.phase,
+      speed: spec.speed,
+      radiusX: spec.radiusX,
+      radiusZ: spec.radiusZ,
+      baseY: spec.baseY,
+      bobAmp: spec.bobAmp,
+      timeScale: spec.timeScale,
+    });
+  }
+}
+
+function updateButterflyFlock(dt) {
+  if (butterflyRigs.length === 0) return;
+
+  const bDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.05) : 0.016;
+  const stepDt = lifeCycle.paused ? bDt * 0.35 : bDt;
+  const center = lifeCycle.config.boundsCenter;
+  const minY = Math.max(lifeCycle.config.boundsMinY, 0.45);
+  const maxY = Math.min(lifeCycle.config.boundsMaxY, 2.2);
+
+  for (const b of butterflyRigs) {
+    b.phase = (b.phase + stepDt * b.speed) % (Math.PI * 2000);
+    const t = b.phase;
+    const tNext = t + 0.06;
+
+    butterflyTmpPos.set(
+      center.x + Math.cos(t) * b.radiusX,
+      THREE.MathUtils.clamp(b.baseY + Math.sin(t * 2.1) * b.bobAmp, minY, maxY),
+      center.z + Math.sin(t) * b.radiusZ
+    );
+
+    butterflyTmpNext.set(
+      center.x + Math.cos(tNext) * b.radiusX,
+      THREE.MathUtils.clamp(b.baseY + Math.sin(tNext * 2.1) * b.bobAmp, minY, maxY),
+      center.z + Math.sin(tNext) * b.radiusZ
+    );
+
+    b.root.position.copy(butterflyTmpPos);
+    b.root.lookAt(butterflyTmpNext);
+
+    if (b.mixer && b.action) {
+      b.action.enabled = true;
+      b.action.paused = false;
+      b.action.timeScale = lifeCycle.paused ? b.timeScale * 0.35 : b.timeScale;
+      if (!b.action.isRunning()) {
+        b.action.reset();
+        b.action.setLoop(THREE.LoopRepeat, Infinity);
+        b.action.play();
+      }
+      b.mixer.update(stepDt);
+    }
+  }
+}
+
 function loadGltf(url) {
   return new Promise((resolve, reject) => {
     loader.load(url, resolve, undefined, reject);
@@ -1026,46 +1190,34 @@ autoCycleBtn?.addEventListener('click', () => {
 // Camera presets
 function setCameraPreset(presetName) {
   if (!CAMERA_PRESETS[presetName]) return;
-
   activeCameraPreset = presetName;
   userTookCameraControl = false;
+  cameraTransitionActive = true;
+
+  // Release any Director camera lock so Overview / Hummingbird / Flowers actually take effect
+  if (lifeCycle.preferredCameraMode !== 'default') {
+    lifeCycle.preferredCameraMode = 'default';
+    lastCameraHint = 'default';
+  }
 
   for (const btn of presetButtons) {
     const isMatch = btn.dataset.cameraPreset === presetName;
-
     btn.classList.toggle('is-active', isMatch);
     btn.setAttribute('aria-pressed', String(isMatch));
   }
 
   if (presetName === 'overview') {
-    desiredCamPos.copy(CAMERA_PRESETS.overview.position);
-    desiredCamTarget.copy(CAMERA_PRESETS.overview.target);
-
-    cameraTransitionActive = true;
+    desiredCamPos.set(0, 1.55, 3.6);
+    desiredCamTarget.set(0, 0.9, 0);
   } else if (presetName === 'flowers') {
     const box = new THREE.Box3().setFromObject(flowersRoot);
-
-    const center = box.isEmpty()
-      ? CAMERA_PRESETS.flowers.target
-      : box.getCenter(new THREE.Vector3());
-
+    const center = box.isEmpty() ? CAMERA_PRESETS.flowers.target : box.getCenter(new THREE.Vector3());
     desiredCamTarget.copy(center);
-
-    desiredCamPos.copy(center).add(
-      new THREE.Vector3(0.85, 0.45, 1.35)
-    );
-
-    cameraTransitionActive = true;
+    desiredCamPos.copy(center).add(new THREE.Vector3(0.85, 0.45, 1.35));
   } else if (presetName === 'hummingbird') {
     const focus = lifeCycle.getFocusTarget(new THREE.Vector3());
-
     desiredCamTarget.copy(focus);
-
-    desiredCamPos.copy(focus).add(
-      CAMERA_PRESETS.hummingbird.offset
-    );
-
-    cameraTransitionActive = true;
+    desiredCamPos.copy(focus).add(CAMERA_PRESETS.hummingbird.offset);
   }
 }
 
@@ -1245,6 +1397,9 @@ async function initScene() {
     }
 
     buildCompanionVisuals();
+
+    setLoadingMessage('Loading butterflies and moth…');
+    await buildButterflyFlock();
 
     syncHudState();
     hideLoadingOverlay();
@@ -1442,7 +1597,7 @@ function animate() {
 
   requestAnimationFrame(animate);
 
-  const dt = safeDelta(clock.getDelta());
+  const dt = Math.min(Math.max(clock.getDelta(), 0.001), 0.05);
   const elapsed = clock.elapsedTime;
 
   // Grass wind
@@ -1453,6 +1608,9 @@ function animate() {
 
   // Lifecycle update
   lifeCycle.update(dt);
+
+  // Butterflies & moth continuous flight
+  updateButterflyFlock(dt);
 
   // Hummingbird movement
   hummingbirdRoot.position.copy(lifeCycle.position);
@@ -1544,7 +1702,6 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-
 // Audio setup
 const audio = {
   nectar: new Audio("./audio/nectar.m4a"),
@@ -1584,7 +1741,7 @@ function playSceneAudio(action) {
   }
 }
 
-
-initScene();
+initScene().then(() => {
+  triggerDirectorAction(DIRECTOR_ACTIONS.SIP_NECTAR);
+});
 animate();
-
