@@ -3,7 +3,6 @@
 https://esh-repo.github.io/creature3D/
 
 This is a website with 3D Hummingbirds
-<img width="959" height="497" alt="image" src="https://github.com/user-attachments/assets/a0b16334-8f04-4e90-84a9-447b4e4d5742" />
 
 ## **Features**
 1) **3D Humming birds that can be controlled using different options**
